@@ -1,0 +1,49 @@
+# OSSA — Private Performance House
+
+A website for a private strength-and-conditioning house. React 19, TypeScript (strict, no `any`), Vite, Tailwind v4, `motion`, `lenis`, and one lazy-loaded Three.js stage.
+
+## Run it
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run build        # type-check, then production build in dist/
+npm run build:hash   # same, with hash routing for static hosts that cannot rewrite URLs
+npm run build:memory # in-memory routing, for sandboxed frames that do not pass the URL through
+npm run preview
+```
+
+## What is real and what is placeholder
+
+Everything here is set up so nothing is invented about real people.
+
+| Area | State | Where to change it |
+| --- | --- | --- |
+| Photography | None supplied. Slots show a contact-print placeholder. | `src/content/photography.ts` — map each slot key to an image path |
+| Member stories and testimonials | Intentionally empty. The Register shows a ledger of reserved entries. | `src/content/stories.ts` — each entry needs `consent: true` |
+| Coaches, rooms, prices, address, hours | Placeholder copy. | `src/content/coaches.ts`, `house.ts`, `membership.ts`, `site.ts` |
+| Application form | Validates, then either POSTs or prepares an email. | `.env`: `VITE_APPLICATION_ENDPOINT=https://…` |
+
+With no endpoint set, submitting opens a pre-filled `mailto:` to the address in `site.ts`. Nothing is sent to a server that does not exist.
+
+## Structure
+
+```
+src/
+  content/       all copy and data, typed
+  components/
+    brand/       Mark, wordmark, graduated dial
+    layout/      nav, menu, cursor, preloader, footer
+    sections/    one file per section of the home page
+    ui/          buttons, masked text reveal, photo slot
+    webgl/       procedural plate, kettlebell, rings and stones
+  lib/           smooth scroll, page transitions, validation
+  pages/         Home, Apply, NotFound
+```
+
+## Motion and accessibility
+
+- `prefers-reduced-motion` turns off smooth scroll, the 3D idle rotation, page shutters and text reveals.
+- The WebGL stage is lazy-loaded and has a static poster fallback if WebGL is unavailable.
+- Keyboard focus is visible everywhere. The menu traps focus and restores it on close.
+- The custom cursor only appears for fine pointers.

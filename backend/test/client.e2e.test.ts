@@ -1,0 +1,190 @@
+/** The browser SDK against the real API over real HTTP (no supertest), including cookies and retries. */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { OssaAdminClient, OssaApiError, OssaClient } from '../client/ossa-api.js';
+import { cooldown, debounce, singleFlight } from '../client/debounce.js';
+import { ORIGIN, applicationBody, createStaff, harness } from './helpers.js';
+
+let server: Server;
+let base: string;
+const h = harness({ env: { REQUIRE_PHONE_VERIFICATION: 'false' } });
+
+beforeAll(async () => {
+  server = createServer(h.app);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+/** A fetch that behaves like a browser on the site's origin: sends Origin and keeps the cookie. */
+function browserFetch(onCall?: (url: string) => void) {
+  let cookie = '';
+  const f = (async (url: string | URL | Request, init?: RequestInit) => {
+    onCall?.(String(url));
+    const headers = new Headers(init?.headers);
+    headers.set('Origin', ORIGIN);
+    if (cookie) headers.set('Cookie', cookie);
+    const res = await fetch(url, { ...init, headers });
+    for (const c of res.headers.getSetCookie()) {
+      const pair = c.split(';')[0]!;
+      cookie = pair.endsWith('=') ? '' : pair;
+    }
+    return res;
+  }) as typeof fetch;
+  return f;
+}
+
+const input = (over: Record<string, unknown> = {}) => {
+  const b = applicationBody(over) as Record<string, unknown>;
+  return b as unknown as Parameters<OssaClient['submitApplication']>[0];
+};
+
+describe('OssaClient', () => {
+  it('submits, then verifies with the emailed code', async () => {
+    const api = new OssaClient({ baseUrl: base, fetch: browserFetch() });
+    const body = input({ phone: undefined });
+    await api.prepare();
+    const started = await api.submitApplication(body);
+    expect(started.reference).toMatch(/^OSSA-/);
+    const code = h.outbox.lastCode(body.email)!;
+    const done = await api.verify(started, 'email', `${code.slice(0, 3)} ${code.slice(3)}`); // spaces are tolerated
+    expect(done.status).toBe('submitted');
+  });
+
+  it('survives a lost response: the retry carries the same key and nothing is duplicated', async () => {
+    let drop = true;
+    const real = browserFetch();
+    const flaky = (async (url: string | URL | Request, init?: RequestInit) => {
+      const res = await real(url, init);
+      if (drop && String(url).endsWith('/api/v1/applications') && init?.method === 'POST') {
+        drop = false;
+        throw new TypeError('network lost after the server answered');
+      }
+      return res;
+    }) as typeof fetch;
+    const api = new OssaClient({ baseUrl: base, fetch: flaky });
+    const body = input({ phone: undefined });
+    const before = h.outbox.mail.length;
+    const started = await api.submitApplication(body);
+    expect(started.applicationId).toBeTruthy();
+    expect(h.outbox.mail.slice(before).filter((m) => m.to === (body.email as string).toLowerCase())).toHaveLength(1);
+    const all = await h.ctx.store.applications.list({ limit: 200 });
+    expect(all.items.filter((a) => a.id === started.applicationId)).toHaveLength(1);
+  });
+
+  it('fetches a fresh form token on its own when the first has expired', async () => {
+    const api = new OssaClient({ baseUrl: base, fetch: browserFetch() });
+    await api.prepare();
+    h.clock.now += 3 * 3_600_000;
+    const started = await api.submitApplication(input({ phone: undefined }));
+    expect(started.applicationId).toBeTruthy();
+  });
+
+  it('turns validation failures into per-field errors', async () => {
+    const api = new OssaClient({ baseUrl: base, fetch: browserFetch() });
+    const err = (await api.submitApplication(input({ email: 'nope', name: '<b>x</b>', phone: undefined })).catch((e: unknown) => e)) as OssaApiError;
+    expect(err).toBeInstanceOf(OssaApiError);
+    expect(err.isValidation).toBe(true);
+    expect(Object.keys(err.fields)).toEqual(expect.arrayContaining(['email', 'name']));
+  });
+
+  it('reports a wrong code without retrying it', async () => {
+    let calls = 0;
+    const api = new OssaClient({ baseUrl: base, fetch: browserFetch((u) => u.includes('/verify') && calls++) });
+    const started = await api.submitApplication(input({ phone: undefined }));
+    const err = (await api.verify(started, 'email', '000000').catch((e: unknown) => e)) as OssaApiError;
+    expect(err.code === 'invalid_code' || err.code === 'too_many_attempts').toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it('reports network failure in plain words', async () => {
+    const api = new OssaClient({ baseUrl: 'http://127.0.0.1:1', retries: 0 });
+    const err = (await api.prepare().catch((e: unknown) => e)) as OssaApiError;
+    expect(err.code).toBe('network');
+    expect(err.message).toMatch(/connection/i);
+  });
+});
+
+describe('OssaAdminClient', () => {
+  it('signs in, reads applications, and silently refreshes an expired access token using the cookie', async () => {
+    const staff = await createStaff(h);
+    let refreshes = 0;
+    const admin = new OssaAdminClient({ baseUrl: base, fetch: browserFetch((u) => u.endsWith('/auth/refresh') && refreshes++) });
+    expect((await admin.signIn(staff.email, staff.password)).status).toBe('ok');
+    expect((await admin.listApplications({ limit: 5 })).items.length).toBeGreaterThan(0);
+
+    h.clock.now += 16 * 60_000; // access token expires
+    expect((await admin.listApplications({ limit: 5 })).items.length).toBeGreaterThan(0);
+    expect(refreshes).toBe(1);
+  });
+
+  it('concurrent calls after expiry share one refresh', async () => {
+    const staff = await createStaff(h);
+    let refreshes = 0;
+    const admin = new OssaAdminClient({ baseUrl: base, fetch: browserFetch((u) => u.endsWith('/auth/refresh') && refreshes++) });
+    await admin.signIn(staff.email, staff.password);
+    h.clock.now += 16 * 60_000;
+    const results = await Promise.all([admin.listApplications(), admin.listApplications(), admin.me()]);
+    expect(results).toHaveLength(3);
+    expect(refreshes).toBe(1);
+  });
+
+  it('resumes from the cookie on page load, and ends the session on sign-out', async () => {
+    const staff = await createStaff(h);
+    const f = browserFetch();
+    const first = new OssaAdminClient({ baseUrl: base, fetch: f });
+    await first.signIn(staff.email, staff.password);
+    const reloaded = new OssaAdminClient({ baseUrl: base, fetch: f }); // same browser, new page: cookie only
+    expect(await reloaded.resume()).toBe(true);
+    expect((await reloaded.me()).user.email).toBe(staff.email);
+    await reloaded.signOut();
+    expect(await new OssaAdminClient({ baseUrl: base, fetch: f }).resume()).toBe(false);
+  });
+
+  it('shows a plain error for wrong credentials', async () => {
+    const staff = await createStaff(h);
+    const admin = new OssaAdminClient({ baseUrl: base, fetch: browserFetch() });
+    const err = (await admin.signIn(staff.email, 'wrong-password-123').catch((e: unknown) => e)) as OssaApiError;
+    expect(err.status).toBe(401);
+    expect(err.code).toBe('invalid_credentials');
+  });
+});
+
+describe('debounce helpers', () => {
+  it('debounce waits for quiet and can be cancelled', async () => {
+    const seen: number[] = [];
+    const d = debounce((n: number) => seen.push(n), 30);
+    d(1);
+    d(2);
+    d(3);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(seen).toEqual([3]);
+    d(4);
+    d.cancel();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(seen).toEqual([3]);
+  });
+
+  it('singleFlight shares one in-flight call between double clicks', async () => {
+    let runs = 0;
+    const submit = singleFlight(async (x: number) => {
+      runs++;
+      await new Promise((r) => setTimeout(r, 30));
+      return x * 2;
+    });
+    const [a, b] = await Promise.all([submit(2), submit(2)]);
+    expect([a, b, runs]).toEqual([4, 4, 1]);
+    expect(submit.busy).toBe(false);
+    await submit(3);
+    expect(runs).toBe(2);
+  });
+
+  it('cooldown counts down to zero and can be stopped', async () => {
+    const ticks: number[] = [];
+    const stop = cooldown(2, (n) => ticks.push(n));
+    await new Promise((r) => setTimeout(r, 2200));
+    stop();
+    expect(ticks).toEqual([2, 1, 0]);
+  });
+});

@@ -1,0 +1,380 @@
+/* N° 03 — Training -------------------------------------------------------- */
+
+.training {
+  /* follows the club on the same ink, so the gap between them is shorter */
+  padding-top: clamp(4.5rem, 8vw, 7.5rem);
+  padding-bottom: clamp(3rem, 6vw, 5rem);
+}
+
+.disciplines {
+  margin: clamp(3.5rem, 7vw, 6rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One discipline: a detail of the athlete beside the text, the session below the text. */
+.discipline {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  column-gap: var(--col-gap);
+  row-gap: clamp(2.25rem, 3.6vw, 3.25rem);
+  padding-block: clamp(3rem, 6vw, 5.5rem);
+  border-top: 1px solid var(--hairline);
+}
+
+.discipline:last-child {
+  padding-bottom: 0;
+}
+
+/* the detail keeps its 3:4 frame and stays in view while its text and session pass */
+.discipline__photo {
+  position: sticky;
+  top: clamp(5rem, 12vh, 8rem);
+  grid-column: 1 / span 4;
+  grid-row: 1 / span 2;
+  align-self: start;
+  aspect-ratio: 3 / 4;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-charcoal);
+}
+
+/* the athlete's detail: a small print over the floor photograph, in the inner corner */
+.discipline__detail {
+  position: absolute;
+  z-index: 2;
+  right: clamp(0.75rem, 1.4vw, 1.25rem);
+  bottom: clamp(0.75rem, 1.4vw, 1.25rem);
+  width: 38%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  outline: 1px solid rgb(243 239 230 / 0.5);
+  outline-offset: 0.3rem;
+  box-shadow: 0 1.5rem 3rem rgb(8 8 7 / 0.6);
+}
+
+.discipline[data-side='end'] .discipline__detail {
+  right: auto;
+  left: clamp(0.75rem, 1.4vw, 1.25rem);
+}
+
+.discipline__detail img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--focus, 50% 40%);
+}
+
+/* settles the crop into the ink, as the hero's shade does */
+.discipline__photo::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(8 8 7 / 0) 62%, rgb(8 8 7 / 0.55) 100%);
+  pointer-events: none;
+}
+
+.discipline__body {
+  grid-column: 6 / -1;
+  grid-row: 1;
+  display: grid;
+  gap: clamp(1.25rem, 2vw, 1.75rem);
+  align-content: start;
+}
+
+.discipline__chart {
+  grid-column: 6 / -1;
+  grid-row: 2;
+  align-self: end;
+}
+
+.discipline[data-side='end'] .discipline__photo {
+  grid-column: 9 / -1;
+}
+
+.discipline[data-side='end'] .discipline__body,
+.discipline[data-side='end'] .discipline__chart {
+  grid-column: 1 / span 7;
+}
+
+/* "01 Strength" — the hero's small champagne index beside a large name */
+.discipline__name {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(0.9rem, 1.4vw, 1.35rem);
+  margin: 0;
+  font-weight: 400;
+}
+
+.discipline__num {
+  padding-top: 0.55em;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: var(--color-champagne);
+}
+
+.discipline__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem var(--col-gap);
+  margin: 0.25rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.discipline__facts dt {
+  margin-bottom: 0.5rem;
+}
+
+.discipline__facts dd {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-ivory);
+}
+
+/* --------------------------------------------------------------------------
+   Session timeline
+   -------------------------------------------------------------------------- */
+.session {
+  margin: 0;
+}
+
+.session__axis {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-ash);
+}
+
+/* brackets that name each part of the session */
+.session__spans {
+  position: relative;
+  height: 2.6rem;
+}
+
+.session__span {
+  position: absolute;
+  bottom: 0;
+  height: 0.45rem;
+  border: 1px solid var(--rule-strong);
+  border-bottom: 0;
+}
+
+.session__span-label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.45rem);
+  font-size: 0.8125rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+
+.session__span[data-align='end'] .session__span-label {
+  left: auto;
+  right: 0;
+}
+
+.session__span-short {
+  display: none;
+}
+
+.session__plot {
+  position: relative;
+  height: clamp(9.5rem, 16vw, 13.5rem);
+  margin-top: 0.75rem;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.session__block {
+  position: absolute;
+}
+
+.session__block--main {
+  background: var(--color-champagne);
+  box-shadow: inset 0 1px 0 rgb(255 248 232 / 0.5);
+}
+
+.session__block--support {
+  background: rgb(243 239 230 / 0.34);
+}
+
+.session__block--rest {
+  background: rgb(243 239 230 / 0.1);
+}
+
+.session__block--cold {
+  background: var(--color-ivory);
+}
+
+/* the line every block is read against: a target, or body temperature */
+.session__ref {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed rgb(243 239 230 / 0.36);
+}
+
+.session__ref[data-baseline='true'] {
+  border-top-style: solid;
+  border-top-color: rgb(243 239 230 / 0.5);
+}
+
+.session__ref span {
+  position: absolute;
+  right: 0;
+  bottom: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-ash);
+}
+
+.session__note {
+  position: absolute;
+  z-index: 2;
+  padding-left: 0.5rem;
+  transform: translateY(50%);
+  font-size: 0.8125rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-ivory);
+}
+
+.session__ticks {
+  position: relative;
+  height: 1.25rem;
+  margin-top: 0.6rem;
+}
+
+.session__ticks span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ash);
+}
+
+.session__ticks span[data-edge='start'] {
+  transform: none;
+}
+
+.session__ticks span[data-edge='end'] {
+  transform: translateX(-100%);
+}
+
+.session__caption {
+  max-width: 40rem;
+  margin-top: 1.1rem;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--color-ash);
+}
+
+/* --------------------------------------------------------------------------
+   Narrower frames
+   -------------------------------------------------------------------------- */
+@media (max-width: 1023.98px) {
+  .discipline {
+    grid-template-rows: auto auto;
+  }
+
+  .discipline__photo {
+    position: relative;
+    top: auto;
+    grid-row: 1;
+  }
+
+  .discipline__body {
+    grid-column: 6 / -1;
+  }
+
+  .discipline[data-side='end'] .discipline__photo {
+    grid-column: 9 / -1;
+  }
+
+  .discipline[data-side='end'] .discipline__body {
+    grid-column: 1 / span 7;
+  }
+
+  .discipline__chart,
+  .discipline[data-side='end'] .discipline__chart {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .discipline__photo,
+  .discipline[data-side='end'] .discipline__photo {
+    grid-column: 1 / -1;
+    aspect-ratio: 4 / 3;
+  }
+
+  .discipline__body,
+  .discipline[data-side='end'] .discipline__body {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .discipline__chart,
+  .discipline[data-side='end'] .discipline__chart {
+    grid-row: 3;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .discipline__facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-top: 0;
+  }
+
+  .discipline__facts > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1.5rem;
+    padding-block: 0.85rem;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .discipline__facts dt {
+    margin: 0;
+    flex: none;
+  }
+
+  .discipline__facts dd {
+    text-align: right;
+  }
+
+  .session__span-full {
+    display: none;
+  }
+
+  .session__span-short {
+    display: inline;
+  }
+
+  .session__span-label,
+  .session__note {
+    font-size: 0.75rem;
+  }
+
+  .session__ticks span[data-minor] {
+    display: none;
+  }
+}

@@ -1,0 +1,656 @@
+/* ==========================================================================
+   MEET — Hero
+   --------------------------------------------------------------------------
+   Layers inside .hero__frame (bottom → top):
+     0 plate      cinematic gym photograph (its original athlete removed) + lens falloff
+     1 glow       warm backlight behind the athlete's head
+     2 wordmark   enormous serif MEET
+     3 athlete    contact shadow + transparent cutout  →  stands in front of the letters
+     4 shade      settles the frame into the page below; dims it on scroll
+     5 grain      one film grain over type and photograph alike
+     6 content    supporting copy and editorial details
+   The site navigation (components/navigation) sits above all of it.
+
+   The composition is tied to the type: the athlete is placed from the measured
+   geometry of the MEET wordmark, so his head lands on the T at every size.
+   Units are container units of the stage (cqw / cqh): the hero holds its
+   composition wherever it is embedded and never reacts to scrollbar width.
+   Scroll motion reads --p (0 → 1), written by useHeroScroll.
+   Shared tokens (--gutter, --nav-h, easings, colours) live in index.css.
+   ========================================================================== */
+
+.hero {
+  --p: 0;
+  position: relative;
+  height: 100vh; /* fallback: without svh the hero would collapse */
+  height: 100svh;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+  background: var(--color-ink);
+  color: var(--color-ivory);
+}
+
+/* Landscape phones: give the composition room to breathe. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hero {
+    height: 520px;
+  }
+}
+
+.hero__stage {
+  position: absolute;
+  inset: 0;
+  container: stage / size;
+}
+
+/* --------------------------------------------------------------------------
+   Composition
+   -------------------------------------------------------------------------- */
+.hero__frame {
+  position: absolute;
+  inset: 0;
+
+  /* Bodoni Moda, measured in the browser (em of the wordmark) — re-measure with
+     scripts/measure-type.py if the typeface changes */
+  --cap-top: 0.112; /* cap top below the line-box top at line-height 1 */
+  --cap-h: 0.75;
+  --lsb: 0.0156; /* the M's left side bearing */
+  --t-x: 2.276; /* centre of the T's stem, from the M's ink edge */
+
+  /* The cutout, measured from its alpha (fractions of the athlete box) */
+  --ath-ratio: 0.4746; /* 896 / 1888 */
+  --crown: 0.019; /* top of the hair */
+
+  /* — Landscape: one line of type, the athlete's head on the T ————————— */
+  --lh: 1;
+  --mark-size: min(30.5cqw, 54cqh);
+  --mark-top: calc(var(--nav-h) + 5cqh); /* top of the capitals */
+  --ath-h: 118cqh;
+  --ath-w: calc(var(--ath-h) * var(--ath-ratio));
+  --hx: 0.15; /* the point of the athlete box that sits on the T's stem */
+  --head-drop: 0.26; /* crown below the cap top, in em: the crossbar always reads */
+
+  /* Put the T under the head. Wide frames slide the word right; narrow frames
+     slide the athlete right (cropping his back, never his face). */
+  --x-fit: calc(100cqw - var(--ath-w) * (1 - var(--hx)) - var(--mark-size) * var(--t-x));
+  --mark-left: max(var(--gutter), var(--x-fit));
+  --ath-right: clamp(calc(var(--ath-w) * -0.3), calc(var(--x-fit) - var(--gutter)), 0px);
+  --ath-top: calc(var(--mark-top) + var(--mark-size) * var(--head-drop) - var(--ath-h) * var(--crown));
+
+  --plate-pos: 100% 36%;
+}
+
+/* --------------------------------------------------------------------------
+   0 · Plate
+   -------------------------------------------------------------------------- */
+.hero__plate {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 2.4s var(--ease-film);
+}
+
+/* Lens falloff and a darker floor for the copy — below the type, so the
+   letters stay the brightest thing in the frame. */
+.hero__plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(75% 65% at 0% 100%, rgb(8 8 7 / 0.62), rgb(8 8 7 / 0) 72%),
+    radial-gradient(130% 105% at 58% 32%, rgb(8 8 7 / 0) 55%, rgb(8 8 7 / 0.6) 100%);
+}
+
+.hero__plate-motion {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(0, calc(var(--p) * 34cqh), 0) scale(calc(1 + var(--p) * 0.06));
+  transform-origin: 70% 30%;
+  will-change: transform;
+}
+
+.hero__plate-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--plate-pos);
+  transform: scale(1.07);
+  transform-origin: 80% 40%;
+  transition: transform 4.2s var(--ease-out);
+}
+
+/* --------------------------------------------------------------------------
+   1 · Backlight — a warm bloom behind the head
+   -------------------------------------------------------------------------- */
+.hero__glow {
+  --size: calc(var(--ath-h) * 0.95);
+  position: absolute;
+  z-index: 1;
+  left: calc(100cqw - var(--ath-right) - var(--ath-w) * 0.5 - var(--size) / 2);
+  top: calc(var(--ath-top) + var(--ath-h) * 0.2 - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(214 200 172 / 0.2),
+    rgb(216 170 47 / 0.08) 48%,
+    rgb(216 170 47 / 0) 100%
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, calc(var(--p) * 20cqh), 0);
+  transition: opacity 3s var(--ease-film) 0.6s;
+}
+
+/* --------------------------------------------------------------------------
+   2 · Wordmark
+   -------------------------------------------------------------------------- */
+.hero__mark-motion {
+  position: absolute;
+  z-index: 2;
+  left: var(--mark-left);
+  top: var(--mark-top);
+  transform: translate3d(0, calc(var(--p) * 19cqh), 0) scale(calc(1 - var(--p) * 0.035));
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.hero__mark {
+  margin: 0;
+  /* --mark-top / --mark-left are the capitals' ink, not the line box */
+  margin-top: calc(var(--mark-size) * -1 * (var(--cap-top) + (var(--lh) - 1) / 2));
+  margin-left: calc(var(--mark-size) * var(--lsb) * -1);
+  font-family: var(--font-display);
+  font-size: var(--mark-size);
+  font-weight: 440;
+  font-optical-sizing: auto;
+  line-height: var(--lh);
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.hero__pair {
+  display: inline-block;
+}
+
+.hero__letter {
+  display: inline-block;
+  /* Lit from above, sitting in the haze: ivory at the top of each capital,
+     settling towards champagne at its foot. */
+  background-image: linear-gradient(
+    180deg,
+    #f4efe5 14%,
+    var(--color-ivory) 42%,
+    #dcd3c2 72%,
+    #c7bca6 88%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  opacity: 0;
+  transform: translate3d(0, 0.05em, 0);
+  filter: blur(0.028em);
+  transition:
+    opacity 1.5s var(--ease-film) calc(0.5s + var(--i) * 0.1s),
+    transform 2.2s var(--ease-out) calc(0.5s + var(--i) * 0.1s),
+    filter 1.9s var(--ease-out) calc(0.5s + var(--i) * 0.1s);
+}
+
+/* --------------------------------------------------------------------------
+   3 · Athlete
+   -------------------------------------------------------------------------- */
+.hero__athlete-motion {
+  position: absolute;
+  z-index: 3;
+  right: var(--ath-right);
+  top: var(--ath-top);
+  width: var(--ath-w);
+  height: var(--ath-h);
+  transform: translate3d(0, calc(var(--p) * 6cqh), 0) scale(calc(1 + var(--p) * 0.045));
+  transform-origin: 55% 30%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.hero__athlete-box {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translate3d(0, 1.6cqh, 0) scale(1.045);
+  transform-origin: 55% 35%;
+  transition:
+    opacity 1.1s var(--ease-film) 1.05s,
+    transform 2.8s var(--ease-out) 1.05s;
+}
+
+.hero__athlete {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 100% 0;
+  /* light comes up on him after he steps in */
+  filter: brightness(0.32) contrast(1.08);
+  transition: filter 2.6s var(--ease-film) 1.05s;
+}
+
+/* Soft occlusion shadow he throws onto the letters behind him. The image carries
+   a transparent margin (16/236 of its height, 16/112 of its width) for its blur,
+   so it is sized explicitly: an absolutely positioned <img> with width:auto would
+   fall back to its intrinsic 144×268 px. */
+.hero__athlete-shadow {
+  position: absolute;
+  left: -14.29%;
+  top: -6.78%;
+  width: 128.58%;
+  height: 113.56%;
+  transform: translate3d(-1.6%, -0.3%, 0) scale(1.03);
+  transform-origin: 50% 20%;
+  opacity: 0.75;
+}
+
+/* --------------------------------------------------------------------------
+   4 · Shade
+   -------------------------------------------------------------------------- */
+.hero__shade {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgb(8 8 7 / 0) 64%,
+    rgb(8 8 7 / 0.5) 86%,
+    rgb(8 8 7 / 0.92) 100%
+  );
+}
+
+/* As soon as scrolling starts, the foot of the frame sinks fully into ink, so
+   the hand-off to the next section has no edge … */
+.hero__shade::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(8 8 7 / 0) 38%, rgb(8 8 7 / 0.85) 80%, var(--color-ink) 97%);
+  opacity: min(1, calc(var(--p) * 3.5));
+}
+
+/* … and the whole frame dims as it leaves. */
+.hero__shade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-ink);
+  opacity: calc(var(--p) * 0.75);
+}
+
+/* --------------------------------------------------------------------------
+   5 · Grain
+   -------------------------------------------------------------------------- */
+.hero__grain {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  /* fractal noise, desaturated and tiled — rasterised once, no image request */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+  mix-blend-mode: overlay;
+  opacity: 0.34;
+}
+
+/* --------------------------------------------------------------------------
+   6 · Content
+   -------------------------------------------------------------------------- */
+.hero__content {
+  --foot-h: clamp(4.5rem, 11cqh, 7rem);
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  transform: translate3d(0, calc(var(--p) * -6cqh), 0);
+  opacity: calc(1 - var(--p) * 2.2);
+  will-change: transform, opacity;
+}
+
+.hero__content a {
+  pointer-events: auto;
+}
+
+.hero__info {
+  position: absolute;
+  left: var(--gutter);
+  bottom: calc(var(--foot-h) + clamp(1.75rem, 5cqh, 3.5rem));
+  width: min(34rem, 44cqw);
+}
+
+.hero__kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0 0 clamp(0.9rem, 2.2cqh, 1.5rem);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--color-ivory);
+}
+
+.hero__kicker-num {
+  color: var(--color-champagne);
+  letter-spacing: 0.16em;
+}
+
+.hero__kicker-rule {
+  width: 2.25rem;
+  height: 1px;
+  background: var(--color-champagne);
+  opacity: 0.7;
+}
+
+.hero__tagline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.75rem, min(3.1cqw, 5.4cqh), 3.4rem);
+  line-height: 1.02;
+  letter-spacing: -0.012em;
+  color: var(--color-ivory);
+}
+
+.hero__tagline span,
+.hero__tagline em {
+  display: block;
+}
+
+.hero__tagline em {
+  font-style: italic;
+  color: #dcd3c2;
+}
+
+/* The copy block carries the CTA only while the navigation's is collapsed. */
+.hero__cta {
+  display: none;
+}
+
+@media (max-width: 1023.98px) {
+  .hero__cta {
+    display: inline-flex;
+    margin-top: clamp(1.4rem, 3.2vh, 2.25rem);
+  }
+}
+
+/* Foot: hairline, numbered disciplines, scroll cue. Stops short of the athlete. */
+.hero__foot {
+  position: absolute;
+  left: var(--gutter);
+  right: calc(var(--ath-right) + var(--ath-w) * 0.74 + 2.5rem);
+  bottom: 0;
+  height: var(--foot-h);
+  display: flex;
+  align-items: center;
+  padding-bottom: 0.25rem;
+}
+
+.hero__foot::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--hairline) 72%, rgb(243 239 230 / 0));
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  transition: transform 2s var(--ease-out) 1.9s;
+}
+
+.hero__services {
+  display: flex;
+  gap: clamp(1.25rem, 2.6cqw, 2.75rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgb(243 239 230 / 0.78);
+}
+
+.hero__services li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  white-space: nowrap;
+}
+
+.hero__index {
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
+  color: var(--color-champagne);
+}
+
+/* Scroll cue: centred in the frame, its line running off the bottom edge. */
+.hero__scroll {
+  position: absolute;
+  top: 1.15rem;
+  bottom: 0;
+  left: calc(50cqw - var(--gutter));
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  padding-inline: 0.75rem;
+  font-size: 0.625rem;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: rgb(243 239 230 / 0.7);
+  transition: color 0.5s var(--ease-film);
+}
+
+.hero__scroll:hover,
+.hero__scroll:focus-visible {
+  color: var(--color-ivory);
+}
+
+.hero__scroll-label {
+  margin-right: -0.34em; /* optically centre tracked capitals */
+}
+
+.hero__scroll-line {
+  position: relative;
+  flex: 1;
+  width: 1px;
+  overflow: hidden;
+  background: rgb(243 239 230 / 0.16);
+}
+
+.hero__scroll-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(243 239 230 / 0), var(--color-ivory));
+  transform: translateY(-100%);
+  animation: hero-scroll-cue 2.8s var(--ease-film) 4s infinite;
+}
+
+@keyframes hero-scroll-cue {
+  0% {
+    transform: translateY(-100%);
+  }
+  60%,
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Intro — everything above is the "before" state; data-ready plays it.
+   Order: plate → wordmark → athlete → copy (→ navigation, in navigation.css).
+   -------------------------------------------------------------------------- */
+.hero__rise {
+  opacity: 0;
+  transform: translate3d(0, 1.1rem, 0);
+  transition:
+    opacity 1.3s var(--ease-film) calc(1.85s + var(--d, 0) * 0.13s),
+    transform 1.7s var(--ease-out) calc(1.85s + var(--d, 0) * 0.13s);
+}
+
+.hero[data-ready='true'] .hero__plate,
+.hero[data-ready='true'] .hero__glow,
+.hero[data-ready='true'] .hero__letter,
+.hero[data-ready='true'] .hero__athlete-box,
+.hero[data-ready='true'] .hero__rise {
+  opacity: 1;
+}
+
+.hero[data-ready='true'] .hero__plate-img,
+.hero[data-ready='true'] .hero__letter,
+.hero[data-ready='true'] .hero__athlete-box,
+.hero[data-ready='true'] .hero__rise,
+.hero[data-ready='true'] .hero__foot::before {
+  transform: none;
+}
+
+.hero[data-ready='true'] .hero__letter,
+.hero[data-ready='true'] .hero__athlete {
+  filter: none;
+}
+
+/* ==========================================================================
+   Composition — portrait (phones, portrait tablets)
+   The wordmark stacks into a staggered ME / ET so it can stay enormous; the
+   athlete's head rises through the T, and the copy sits in the shadow below.
+   ========================================================================== */
+@container stage (aspect-ratio <= 0.92) {
+  .hero__frame {
+    --lh: 0.81; /* stacked lines: 0.06em between the capitals */
+    --mark-size: min(calc((100cqw - 2 * var(--gutter)) / 1.3965), 33cqh);
+    --mark-top: calc(var(--nav-h) + 3.5cqh);
+    --mark-left: var(--gutter);
+    --ath-h: 72cqh;
+    --hx: 0.5;
+    /* head centred on the T, which ends line two at the right gutter */
+    --ath-right: min(0px, calc(var(--gutter) + var(--mark-size) * 0.304 - var(--ath-w) * (1 - var(--hx))));
+    --ath-top: calc(var(--mark-top) + var(--mark-size) * (var(--lh) + 0.2) - var(--ath-h) * var(--crown));
+    --plate-pos: 66% 50%;
+  }
+
+  .hero__mark {
+    width: calc(100cqw - 2 * var(--gutter) + var(--mark-size) * var(--lsb));
+  }
+
+  .hero__pair {
+    display: block;
+  }
+
+  .hero__pair + .hero__pair {
+    text-align: right;
+  }
+
+  .hero__plate::after {
+    background: radial-gradient(150% 85% at 60% 30%, rgb(8 8 7 / 0) 52%, rgb(8 8 7 / 0.55) 100%);
+  }
+
+  /* the figure falls into shadow before the copy begins */
+  .hero__shade {
+    background: linear-gradient(
+      180deg,
+      rgb(8 8 7 / 0) 54%,
+      rgb(8 8 7 / 0.82) 70%,
+      rgb(8 8 7 / 0.97) 80%
+    );
+  }
+
+  .hero__info {
+    left: var(--gutter);
+    right: var(--gutter);
+    bottom: calc(var(--gutter) + 0.75rem);
+    width: auto;
+  }
+
+  .hero__tagline {
+    font-size: clamp(1.9rem, 8.6cqw, 3.4rem);
+  }
+
+  .hero__foot {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Short landscape frames (landscape phones, squat browser windows): the foot
+   steps aside so the copy never climbs into the wordmark.
+   ========================================================================== */
+@container stage (aspect-ratio > 0.92) and (max-height: 600px) {
+  .hero__foot {
+    display: none;
+  }
+
+  .hero__info {
+    bottom: var(--gutter);
+  }
+
+  .hero__kicker {
+    margin-bottom: 0.6rem;
+  }
+
+  .hero__tagline {
+    font-size: clamp(1.35rem, 6.2cqh, 2rem);
+  }
+
+  .hero__cta {
+    margin-top: 1rem;
+    padding-block: 0.8rem;
+  }
+}
+
+/* ==========================================================================
+   Reduced motion: no transforms, no blur, no scroll choreography — the frame
+   simply fades up once the type and photography are ready.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .hero__plate-motion,
+  .hero__mark-motion,
+  .hero__athlete-motion,
+  .hero__glow,
+  .hero__content,
+  .hero__plate-img,
+  .hero__letter,
+  .hero__athlete-box,
+  .hero__rise,
+  .hero__foot::before {
+    transform: none !important;
+  }
+
+  .hero__letter,
+  .hero__athlete {
+    filter: none !important;
+  }
+
+  .hero__plate,
+  .hero__glow,
+  .hero__letter,
+  .hero__athlete-box,
+  .hero__rise {
+    transition: opacity 0.8s linear !important;
+  }
+
+  .hero__scroll-line::after {
+    animation: none;
+    transform: none;
+    opacity: 0.35;
+  }
+}

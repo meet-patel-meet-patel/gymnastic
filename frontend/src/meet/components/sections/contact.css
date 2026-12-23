@@ -1,0 +1,318 @@
+/* N° 05 — Contact: the visit form over the hero's plate, then the details ---- */
+
+.contact {
+  position: relative;
+  z-index: 1;
+  background: var(--color-ink);
+  color: var(--color-ivory);
+}
+
+.contact__visit {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding: var(--section-pad) var(--gutter);
+}
+
+.contact__plate {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+/* the photograph stays put while the form scrolls over it */
+.contact__plate-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.contact__plate-pin img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 45%;
+  opacity: 0.82;
+}
+
+.contact__plate-pin::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, var(--color-ink) 0%, rgb(8 8 7 / 0) 24%, rgb(8 8 7 / 0) 70%, var(--color-ink) 100%),
+    linear-gradient(90deg, rgb(8 8 7 / 0.86) 0%, rgb(8 8 7 / 0.36) 48%, rgb(8 8 7 / 0.62) 100%);
+}
+
+.contact__visit > .meet-grain {
+  z-index: -1;
+}
+
+.contact__layout {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--col-gap);
+  align-items: start;
+}
+
+.contact__head {
+  position: sticky;
+  top: clamp(5rem, 12vh, 8rem);
+  grid-column: 1 / span 5;
+  display: grid;
+  gap: clamp(1.25rem, 2.4vw, 2rem);
+}
+
+.contact__form {
+  grid-column: 7 / -1;
+  scroll-margin-top: 1.5rem;
+}
+
+.contact__facts {
+  max-width: 30rem;
+  margin: 0.5rem 0 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.contact__facts > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: baseline;
+  padding-block: 0.9rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.contact__facts dd {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+/* --------------------------------------------------------------------------
+   Find us
+   -------------------------------------------------------------------------- */
+.contact__info {
+  display: grid;
+  gap: clamp(4rem, 8vw, 7rem);
+  padding: clamp(4rem, 7vw, 6.5rem) var(--gutter) var(--section-pad);
+}
+
+.contact__find {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--col-gap);
+  row-gap: clamp(2rem, 4vw, 3rem);
+}
+
+.contact__find-title {
+  grid-column: 1 / -1;
+}
+
+.contact__block {
+  grid-column: span 4;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.contact__block h4 {
+  margin: 0;
+}
+
+.contact__address {
+  display: grid;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: clamp(1.375rem, 1.9vw, 1.75rem);
+  line-height: 1.3;
+}
+
+.contact__address span + span {
+  font-style: italic;
+  color: var(--italic-ivory);
+}
+
+.hours {
+  display: grid;
+  margin: 0;
+}
+
+.hours__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1.5rem;
+  padding-block: 0.8rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.hours__row:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+.hours dt {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.9375rem;
+  color: var(--text-soft);
+}
+
+.hours__note {
+  font-size: 0.75rem;
+  color: var(--color-ash);
+}
+
+.hours dd {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-ivory);
+}
+
+.contact__email {
+  justify-self: start;
+  padding-bottom: 0.2rem;
+  border-bottom: 1px solid var(--rule-strong);
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 1.9vw, 1.75rem);
+  line-height: 1.3;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  color: var(--color-ivory);
+  transition: border-color 0.5s var(--ease-film);
+}
+
+.contact__email:hover,
+.contact__email:focus-visible {
+  border-color: var(--color-champagne);
+}
+
+/* --------------------------------------------------------------------------
+   Questions
+   -------------------------------------------------------------------------- */
+.faq {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--col-gap);
+  row-gap: 2rem;
+  padding-top: clamp(3rem, 6vw, 5rem);
+  border-top: 1px solid var(--hairline);
+}
+
+.faq__title {
+  grid-column: 1 / span 4;
+}
+
+.faq__list {
+  grid-column: 5 / -1;
+  border-top: 1px solid var(--hairline);
+}
+
+.faq__item {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.faq__item summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  padding-block: 1.3rem;
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: clamp(1.1875rem, 1.6vw, 1.4375rem);
+  line-height: 1.3;
+}
+
+.faq__item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq__item summary:focus-visible {
+  outline: 1px solid var(--color-champagne);
+  outline-offset: 4px;
+}
+
+.faq__icon {
+  position: relative;
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.faq__icon::before,
+.faq__icon::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--color-champagne);
+  transition: transform 0.5s var(--ease-out);
+}
+
+.faq__icon::after {
+  transform: rotate(90deg);
+}
+
+.faq__item[open] .faq__icon::after {
+  transform: rotate(0deg);
+}
+
+.faq__item p {
+  max-width: 40rem;
+  padding-bottom: 1.5rem;
+}
+
+/* --------------------------------------------------------------------------
+   Narrower frames
+   -------------------------------------------------------------------------- */
+@media (max-width: 1023.98px) {
+  .contact__head,
+  .contact__form {
+    grid-column: 1 / -1;
+  }
+
+  .contact__head {
+    position: static;
+    margin-bottom: clamp(2.5rem, 6vw, 3.5rem);
+  }
+
+  .contact__block {
+    grid-column: span 6;
+  }
+
+  .contact__block:nth-child(3) {
+    grid-row: span 2;
+  }
+
+  .faq__title,
+  .faq__list {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .contact__block {
+    grid-column: 1 / -1;
+  }
+
+  .contact__block:nth-child(3) {
+    grid-row: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq__icon::before,
+  .faq__icon::after,
+  .contact__email {
+    transition: none;
+  }
+}

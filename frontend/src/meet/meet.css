@@ -1,0 +1,75 @@
+/* MEET home page: fonts, spacing and shared pieces, scoped to .meet (colours live in styles/index.css).
+   Bodoni Moda Variable is already self-hosted by styles/index.css; Manrope comes from fontsource. */
+@import '@fontsource-variable/manrope/wght.css';
+
+.meet {
+  --font-display: 'Bodoni Moda Variable', Didot, 'Bodoni 72', 'Bodoni MT', Georgia, serif;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --gutter: clamp(1.25rem, 3.6vw, 4.25rem);
+  --nav-h: clamp(4.5rem, 9.5vh, 6.25rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-film: cubic-bezier(0.32, 0, 0.12, 1);
+  --hairline: rgb(243 239 230 / 0.16);
+
+  background: var(--color-ink);
+  color: var(--color-ivory);
+  font-family: var(--font-sans);
+  line-height: normal;
+  text-rendering: optimizeLegibility;
+}
+
+@media (max-width: 1023.98px) {
+  .meet {
+    --nav-h: 4.25rem;
+  }
+}
+
+.meet :focus-visible {
+  outline: 1px solid var(--color-champagne);
+  outline-offset: 4px;
+}
+
+.meet ::selection {
+  background: var(--color-champagne);
+  color: var(--color-ink);
+}
+
+/* Thin-ruled call to action: an outline that fills with ivory on hover. */
+.meet .btn-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.95rem;
+  padding: 0.95rem 1.35rem 0.95rem 1.5rem;
+  border: 1px solid rgb(243 239 230 / 0.34);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--color-ivory);
+  background: rgb(8 8 7 / 0.08);
+  transition:
+    background-color 0.6s var(--ease-film),
+    color 0.6s var(--ease-film),
+    border-color 0.6s var(--ease-film);
+}
+
+.meet .btn-line svg {
+  width: 1.5rem;
+  height: 0.5rem;
+  transition: transform 0.6s var(--ease-out);
+}
+
+.meet .btn-line:hover,
+.meet .btn-line:focus-visible {
+  background: var(--color-ivory);
+  border-color: var(--color-ivory);
+  color: var(--color-ink);
+}
+
+.meet .btn-line:hover svg,
+.meet .btn-line:focus-visible svg {
+  transform: translateX(0.3rem);
+}

@@ -1,0 +1,50 @@
+/* ==========================================================================
+   The hero's navigation, once the hero has scrolled away (see useStickyNav).
+   No transform, filter or backdrop-filter on the <header> itself: those would
+   trap the full-screen mobile menu (position: fixed) inside the bar. The glass
+   sits on ::before instead.
+   ========================================================================== */
+
+.meet-nav[data-stuck='true'] {
+  --nav-h: 4.25rem;
+  position: fixed;
+  top: 0;
+  opacity: 1;
+}
+
+.meet-nav[data-stuck='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(8 8 7 / 0.84);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+
+/* the hairline under the bar runs edge to edge once it floats */
+.meet-nav[data-stuck='true']::after {
+  left: 0;
+  right: 0;
+  transform: none;
+}
+
+.meet-nav[data-stuck='true'][data-hidden='true'] {
+  top: calc(-1 * var(--nav-h) - 2px);
+}
+
+.meet-nav[data-stuck='true'][data-armed='true'] {
+  transition: top 0.6s var(--ease-out);
+}
+
+/* the open mobile menu covers the page; its bar never hides */
+.meet-nav[data-stuck='true'][data-open='true'] {
+  top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-nav[data-stuck='true'][data-armed='true'] {
+    transition: none;
+  }
+}

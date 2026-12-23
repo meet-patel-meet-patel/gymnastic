@@ -1,0 +1,179 @@
+/* OSSA hero — scoped to .ossa-hero. Fonts come from the site's own @font-face rules (styles/index.css). */
+
+.ossa-hero {
+  --ink: #090c0a;
+  --forest: #101b15;
+  --ivory: #ece5d5;
+  --gold: #b9975b;
+  --mute: rgba(236, 229, 213, 0.6);
+  --hair: rgba(236, 229, 213, 0.14);
+  --serif: 'Bodoni Moda Variable', 'Bodoni 72', Didot, 'Playfair Display', Georgia, serif;
+  --mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --pad: clamp(16px, 3vw, 44px);
+  /* height of the site Nav that sits over the hero */
+  --top-h: var(--nav-h, 78px);
+  --tick-h: 46px;
+  --fig: 86vh;
+  --fig-cy: 0px;
+  position: relative;
+  background: var(--ink);
+  color: var(--ivory);
+}
+.ossa-hero *, .ossa-hero *::before, .ossa-hero *::after { box-sizing: border-box; }
+.ossa-hero button, .ossa-hero a { color: inherit; font: inherit; background: none; border: 0; text-decoration: none; cursor: pointer; }
+.ossa-hero :focus-visible { outline: 1px solid var(--gold); outline-offset: 5px; }
+.ossa-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.ossa-pin {
+  position: sticky; top: 0;
+  height: 100vh; height: 100svh;
+  overflow: hidden; overflow: clip;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 62% 58% at 50% 46%, #15241c 0%, #0f1a14 38%, #0a100d 66%, #070908 100%);
+}
+.ossa-layer { position: absolute; inset: 0; pointer-events: none; }
+
+/* — background: fine grid + grain + vignette — */
+.ossa-grid {
+  background-image:
+    linear-gradient(to right, rgba(236,229,213,0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(236,229,213,0.035) 1px, transparent 1px);
+  background-size: calc(100% / 12) 100%, 100% calc(100% / 8);
+  -webkit-mask-image: radial-gradient(ellipse 70% 70% at 50% 48%, #000 15%, transparent 78%);
+          mask-image: radial-gradient(ellipse 70% 70% at 50% 48%, #000 15%, transparent 78%);
+  z-index: 0;
+}
+.ossa-vignette {
+  background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%);
+  z-index: 7;
+}
+.ossa-grain {
+  z-index: 8; opacity: 0.07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* — technical rings centred on the athlete — */
+.ossa-rings {
+  position: absolute; left: 50%; top: calc(50% + var(--fig-cy));
+  width: var(--fig); height: var(--fig);
+  transform: translate(-50%, -50%);
+  overflow: visible; color: var(--ivory); z-index: 1; pointer-events: none;
+}
+.ossa-rings text { font-family: var(--mono); fill: currentColor; letter-spacing: 0.18em; }
+.ossa-rings .g { color: var(--gold); }
+
+/* — headline — */
+.ossa-type {
+  position: absolute; left: 50%; top: calc(50% + var(--fig-cy) + 2vh);
+  transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: flex-start;
+  pointer-events: none; user-select: none;
+}
+.ossa-type--back { z-index: 1; }
+.ossa-type--front { z-index: 3; }
+.ossa-lead {
+  font-family: var(--serif); font-style: italic; font-weight: 400;
+  font-size: calc(var(--bone) * 0.34); line-height: 1;
+  color: var(--gold); letter-spacing: -0.01em;
+  margin: 0 0 calc(var(--bone) * -0.07) calc(var(--bone) * 0.02);
+  position: relative; z-index: 4; white-space: nowrap;
+}
+.ossa-bone {
+  --bone: min(27vw, 47vh);
+  font-family: var(--serif); font-weight: 400;
+  font-size: var(--bone); line-height: 0.82; letter-spacing: -0.025em;
+  font-variation-settings: 'opsz' 96;
+  color: var(--ivory); white-space: nowrap; display: block;
+}
+.ossa-type { --bone: min(27vw, 47vh); }
+.ossa-type--front .ossa-bone { color: transparent; -webkit-text-stroke: 1px rgba(236,229,213,0.22); }
+.ossa-type--back .ossa-lead { visibility: hidden; }
+.ossa-ch { display: inline-block; will-change: transform, opacity; }
+
+/* — athlete canvas — */
+.ossa-canvas-host { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.ossa-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+
+/* — HUD — */
+.ossa-mono { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: 0.22em; text-transform: uppercase; line-height: 1.5; }
+.ossa-hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.ossa-hud > * { pointer-events: auto; }
+
+/* empty spacer matching the site Nav; measured to centre the figure */
+.ossa-top { position: absolute; left: 0; right: 0; top: 0; height: var(--top-h); pointer-events: none; }
+
+.ossa-label { position: absolute; top: calc(var(--top-h) + 5.5vh); display: flex; align-items: center; gap: 12px; color: var(--mute); }
+.ossa-label::before { content: ''; width: 22px; height: 1px; background: var(--gold); }
+.ossa-label--l { left: var(--pad); }
+.ossa-label--r { right: var(--pad); flex-direction: row-reverse; text-align: right; }
+
+.ossa-bl { position: absolute; left: var(--pad); bottom: calc(var(--tick-h) + clamp(18px, 4vh, 40px)); display: grid; gap: clamp(14px, 2.6vh, 26px); }
+.ossa-tag { color: var(--ivory); margin: 0; }
+.ossa-watch { display: inline-flex; align-items: center; gap: 18px; text-align: left; }
+.ossa-play { position: relative; width: 74px; height: 74px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(236,229,213,0.4); transition: background .4s ease, border-color .4s ease; }
+.ossa-play svg.ossa-ring { position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); animation: ossa-spin 38s linear infinite; opacity: .55; }
+.ossa-play svg.tri { width: 14px; height: 14px; margin-left: 3px; fill: var(--ivory); transition: fill .4s ease; }
+.ossa-watch:hover .ossa-play { background: var(--ivory); border-color: var(--ivory); }
+.ossa-watch:hover .ossa-play svg.tri { fill: #0a0d0b; }
+
+.ossa-count { position: absolute; right: var(--pad); bottom: calc(var(--tick-h) + clamp(14px, 3.2vh, 34px)); text-align: right; }
+.ossa-count-n { font-family: var(--serif); font-weight: 400; font-size: clamp(50px, min(8.4vw, 12.5vh), 132px); line-height: .9; letter-spacing: -0.02em; display: inline-flex; align-items: baseline; font-variant-numeric: lining-nums; }
+.ossa-count-n .cwrap { display: inline-block; overflow: hidden; padding-bottom: .06em; }
+.ossa-count-n .cur { display: inline-block; }
+.ossa-count-n .sep { color: var(--gold); margin: 0 .06em; font-style: italic; }
+.ossa-count-n .tot { opacity: .42; }
+.ossa-az { margin-top: 10px; color: var(--mute); font-size: 10px; }
+
+.ossa-scroll { position: absolute; left: 50%; bottom: calc(var(--tick-h) + clamp(14px, 3vh, 30px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.ossa-scroll .c { position: relative; width: 26px; height: 26px; border: 1px solid rgba(236,229,213,0.5); border-radius: 50%; }
+.ossa-scroll .c::after { content: ''; position: absolute; left: 50%; top: 5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--gold); animation: ossa-dot 2.4s cubic-bezier(.6,0,.3,1) infinite; }
+.ossa-scroll .l { width: 1px; height: 34px; background: linear-gradient(to bottom, rgba(236,229,213,.55), rgba(236,229,213,0)); }
+.ossa-scroll .t { writing-mode: vertical-rl; font-family: var(--mono); font-size: 10px; letter-spacing: .34em; color: var(--mute); }
+
+.ossa-tick { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tick-h); border-top: 1px solid var(--hair); display: flex; align-items: center; overflow: hidden; background: linear-gradient(to top, rgba(7,9,8,.85), rgba(7,9,8,0)); z-index: 6; }
+.ossa-tick-track { display: flex; flex: none; width: max-content; animation: ossa-marquee 70s linear infinite; }
+.ossa-tick-set { display: flex; flex: none; align-items: center; }
+.ossa-tick-item { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; color: var(--mute); font-size: 10.5px; }
+.ossa-tick-item b { font-weight: 500; color: var(--ivory); }
+.ossa-tick-item::after { content: '◆'; color: var(--gold); font-size: 7px; margin: 0 clamp(22px, 3vw, 44px); }
+
+.ossa-loader { position: absolute; left: 50%; top: calc(50% + var(--fig-cy)); transform: translate(-50%, -50%); z-index: 6; color: var(--mute); font-size: 10px; display: grid; gap: 10px; justify-items: center; pointer-events: none; }
+.ossa-loader i { display: block; width: 90px; height: 1px; background: rgba(236,229,213,.16); position: relative; overflow: hidden; }
+.ossa-loader i::after { content: ''; position: absolute; inset: 0; background: var(--gold); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform .3s ease; }
+
+/* initial hidden state for intro — released once data-ready is set */
+.ossa-hero:not([data-ready]) .ossa-r { opacity: 0; }
+.ossa-hero:not([data-ready]) .ossa-ch,
+.ossa-hero:not([data-ready]) .ossa-lead { opacity: 0; }
+
+@keyframes ossa-spin { to { transform: rotate(360deg); } }
+@keyframes ossa-dot { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } }
+@keyframes ossa-marquee { to { transform: translateX(-50%); } }
+
+/* — responsive — */
+@media (max-width: 1024px) {
+  .ossa-bone, .ossa-type { --bone: min(30vw, 40vh); }
+  .ossa-play { width: 62px; height: 62px; }
+}
+@media (max-width: 768px) {
+  .ossa-hero { --tick-h: 40px; --pad: 16px; }
+  .ossa-bone, .ossa-type { --bone: min(31vw, 34vh); }
+  .ossa-mono { font-size: 10px; letter-spacing: .18em; }
+  .ossa-label { top: calc(var(--top-h) + 14px); }
+  .ossa-label--r { top: calc(var(--top-h) + 40px); }
+  .ossa-label::before { width: 14px; }
+  .ossa-play { width: 52px; height: 52px; }
+  .ossa-watch { gap: 12px; }
+  .ossa-watch .wl { max-width: 5.6em; }
+  .ossa-count-n { font-size: 46px; }
+  .ossa-bl { gap: 12px; }
+  .ossa-tag { font-size: 9.5px; max-width: 12em; }
+}
+@media (max-width: 380px) {
+  .ossa-label { font-size: 9px; }
+  .ossa-bone, .ossa-type { --bone: min(30vw, 32vh); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ossa-tick-track, .ossa-play svg.ossa-ring, .ossa-scroll .c::after { animation: none; }
+}

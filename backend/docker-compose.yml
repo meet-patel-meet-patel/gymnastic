@@ -1,0 +1,52 @@
+# Local, production-shaped stack: API + MongoDB + Redis.
+#   cp .env.example .env   (fill the four secrets: npm run gen-secrets; and
+#                           MONGO_ROOT_USER / MONGO_ROOT_PASSWORD, URL-safe: openssl rand -hex 24)
+#   docker compose up --build
+# For real deployments put TLS termination (nginx, Caddy, a cloud load balancer)
+# in front of the API and set TRUST_PROXY=1. See docs/DEPLOY.md.
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATA_STORE: mongo
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:?set MONGO_ROOT_USER in .env}:${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}@mongo:27017/ossa?authSource=admin
+      REDIS_URL: redis://redis:6379
+      TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:8080:8080"   # bound to localhost: only the reverse proxy reaches it
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:8
+    environment:
+      # Setting a root user makes the image start MongoDB with authentication on.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No published ports: reachable only from the api container.
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mongo-data:
