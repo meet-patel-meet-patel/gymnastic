@@ -17,6 +17,8 @@ export const DEFAULT_POLICIES = {
   global: { points: 600, duration: 600 }, //                 (ip) every request
   form_token: { points: 30, duration: 600 }, //              (ip) fetching form tokens
   submit_ip: { points: 5, duration: 3600 }, //               (ip) application submissions
+  visit_ip: { points: 5, duration: 3600 }, //                (ip) visit requests
+  visit_identity: { points: 3, duration: 86_400 }, //        (email) visit requests about one person
   submit_burst: { points: 1, duration: 2 }, //               (ip) server-side debounce: one submission per 2 s
   submit_identity: { points: 3, duration: 86_400 }, //       (email or phone) submissions about one person
   otp_dest_email: { points: 5, duration: 86_400 }, //        (email) codes sent to one mailbox

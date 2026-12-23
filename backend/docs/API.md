@@ -58,6 +58,24 @@ Errors: `400 invalid_code` (wrong code, wrong id/token, or not applicable: delib
 ```
 `202 { "resendAfterSec": 60 }`. Errors: `429 resend_too_soon` (with `Retry-After`), `429 rate_limited` (3 per hour), `400 cannot_resend`.
 
+### `POST /visits`
+A request to visit the club. Headers as for `POST /applications`.
+```json
+{
+  "name": "Amara Okafor",
+  "email": "amara@example.com",
+  "phone": "+44 7400 123456",     // optional
+  "day": "2026-03-03",            // tomorrow onward, two weeks, not a Sunday
+  "time": "morning",              // morning | midday | evening
+  "interests": ["strength"],      // strength | conditioning | recovery
+  "membership": "club",           // optional: club | performance | private
+  "note": "Free text, ≤ 500 characters",
+  "website": "",                  // honeypot
+  "captchaToken": "…"             // when CAPTCHA is enabled
+}
+```
+**`202`**: `{ "status": "received", "reference": "VISIT-7K4Q-X2MR" }`. The request is saved at once. The email address is **not** verified, so nothing is sent to it; staff reply themselves. Limits: 5 per hour per client, 3 per day per email address. Errors as for `POST /applications`.
+
 ## Staff authentication
 
 Access tokens go in `Authorization: Bearer …` and live in memory only. The refresh token is an `HttpOnly` cookie (`__Host-ossa_rt` in production) that the browser manages. Cookie routes need the site's `Origin` **and** header `X-OSSA-CSRF: 1`, and `credentials: 'include'`.
@@ -98,10 +116,18 @@ Allowed transitions: `submitted → in_review | accepted | waitlisted | declined
 ### `DELETE /admin/applications/:id` (admin only)
 `204`. Erases personal data, keeps the row. Idempotent.
 
+### Visits
+| Route | Notes |
+|---|---|
+| `GET /admin/visits` | Query: `status`, `day`, `email`, `reference` (`VISIT-XXXX-XXXX`), `limit`, `cursor`. Newest first. |
+| `GET /admin/visits/:id` | One visit, decrypted. |
+| `PATCH /admin/visits/:id` | `{ "status", "note"? }`. `requested → confirmed \| declined \| cancelled`; `confirmed → requested \| completed \| cancelled`; `declined → requested`. |
+| `DELETE /admin/visits/:id` | Admin only. Erases personal data, keeps the row. |
+
 ### `GET /admin/audit` (admin only)
 Query: `limit` (≤ 200), `cursor`, `action` (e.g. `auth.login`). Events carry actor, action, outcome, target, hashed client, request id; never personal data.
 
-Audited actions: `auth.login`, `auth.password_ok`, `auth.login_setup_scope`, `auth.account_locked`, `auth.mfa`, `auth.mfa_enabled`, `auth.mfa_enrol`, `auth.recovery_code_used`, `auth.refresh_reuse`, `auth.logout`, `auth.password_change`, `application.list`, `application.view`, `application.status`, `application.erase`.
+Audited actions: `auth.login`, `auth.password_ok`, `auth.login_setup_scope`, `auth.account_locked`, `auth.mfa`, `auth.mfa_enabled`, `auth.mfa_enrol`, `auth.recovery_code_used`, `auth.refresh_reuse`, `auth.logout`, `auth.password_change`, `application.list`, `application.view`, `application.status`, `application.erase`, `visit.list`, `visit.view`, `visit.status`, `visit.erase`.
 
 ## Operations
 `GET /healthz` is liveness (never rate limited). `GET /readyz` checks the database (`200` / `503`).

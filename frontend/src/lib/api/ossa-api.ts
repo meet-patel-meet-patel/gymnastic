@@ -1,0 +1,384 @@
+/**
+ * Typed browser client for the OSSA API. No dependencies; works anywhere `fetch` does.
+ *
+ *   const api = new OssaClient({ baseUrl: 'https://api.ossa.example' });
+ *   const started = await api.submitApplication({ intent: 'apply', name, email, phone, tier, consent: true });
+ *   // show the code-entry step, then:
+ *   await api.verify(started, 'email', code);
+ *
+ * What it does for you:
+ *  - fetches a one-use form token and refreshes it if it expired
+ *  - sends one Idempotency-Key per logical submission and reuses it on retry,
+ *    so a flaky network or a double click can never create two applications
+ *  - retries network errors and 5xx (not 4xx) with backoff, honours Retry-After
+ *  - turns error responses into OssaApiError with per-field messages
+ *
+ * It deliberately offers NO "is this email already registered?" call: such an
+ * endpoint would let anyone find out who is a member.
+ */
+import { sleep } from './debounce.js';
+
+export type Tier = 'entree' | 'residence' | 'patron';
+export type Programme = 'robur' | 'cursus' | 'anima' | 'quies';
+export type Channel = 'email' | 'phone';
+
+export interface ApplicationInput {
+  intent: 'apply' | 'viewing';
+  name: string;
+  email: string;
+  phone?: string;
+  tier?: Tier;
+  programmes?: Programme[];
+  experience?: 'new' | 'steady' | 'seasoned';
+  message?: string;
+  consent: true;
+  /** Honeypot: render a visually hidden input named "website" and send its value. Leave empty for people. */
+  website?: string;
+  /** Token from your Turnstile / hCaptcha widget, when the API has CAPTCHA enabled. */
+  captchaToken?: string;
+}
+
+export interface StartedApplication {
+  applicationId: string;
+  reference: string;
+  /** Secret that authorises verify/resend for this application. Keep it in memory only. */
+  verificationToken: string;
+  verify: { email: true; phone: boolean };
+  expiresInSec: number;
+  resendAfterSec: number;
+}
+
+export type VisitTime = 'morning' | 'midday' | 'evening';
+export type VisitInterest = 'strength' | 'conditioning' | 'recovery';
+export type VisitMembership = 'club' | 'performance' | 'private';
+
+export interface VisitInput {
+  name: string;
+  email: string;
+  phone?: string;
+  /** Calendar date, YYYY-MM-DD: tomorrow onward, two weeks, not a Sunday. */
+  day: string;
+  time: VisitTime;
+  interests?: VisitInterest[];
+  membership?: VisitMembership | '';
+  note?: string;
+  /** Honeypot, as for applications. */
+  website?: string;
+  captchaToken?: string;
+}
+
+export interface VisitReceipt {
+  status: 'received';
+  reference: string;
+}
+
+export interface VerifyResult {
+  status: 'pending_verification' | 'submitted';
+  verified: { email: boolean; phone: boolean };
+  remaining: Channel[];
+  reference: string;
+}
+
+export class OssaApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly fields: Record<string, string> = {},
+    readonly retryAfterSec?: number,
+    readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = 'OssaApiError';
+  }
+  /** True when the person should fix something and try again (as opposed to waiting or reloading). */
+  get isValidation(): boolean {
+    return this.status === 422 || Object.keys(this.fields).length > 0;
+  }
+  get isRateLimited(): boolean {
+    return this.status === 429;
+  }
+}
+
+export interface OssaClientOptions {
+  baseUrl: string;
+  fetch?: typeof fetch;
+  /** Extra attempts after a network error or 5xx, waiting 0.4 s, 0.8 s, 1.6 s … up to 8 s between them. Default 2. Raise it for a host that sleeps when idle. */
+  retries?: number;
+}
+
+const backoff = (attempt: number): number => Math.min(8000, 400 * 2 ** attempt);
+
+interface ErrorBody {
+  error?: { code?: string; message?: string; details?: { fields?: Record<string, string> }; requestId?: string };
+}
+
+export class OssaClient {
+  private readonly base: string;
+  private readonly f: typeof fetch;
+  private readonly retries: number;
+  private formToken?: Promise<string>;
+
+  constructor(o: OssaClientOptions) {
+    this.base = o.baseUrl.replace(/\/+$/, '');
+    this.f = o.fetch ?? ((...a) => fetch(...a));
+    this.retries = o.retries ?? 2;
+  }
+
+  /** Call when the form opens so the token is ready (and old enough) by the time the person finishes typing. */
+  prepare(): Promise<void> {
+    return this.token().then(() => undefined);
+  }
+
+  /** The current ticket, fetched once and shared. A failed fetch is forgotten, so the next call tries again. */
+  private token(): Promise<string> {
+    if (this.formToken) return this.formToken;
+    const pending = this.fetchToken();
+    this.formToken = pending;
+    pending.catch(() => {
+      if (this.formToken === pending) this.formToken = undefined;
+    });
+    return pending;
+  }
+
+  private async fetchToken(): Promise<string> {
+    const res = await this.request<{ token: string }>('GET', '/api/v1/forms/token');
+    return res.token;
+  }
+
+  submitApplication(input: ApplicationInput, o: { signal?: AbortSignal; idempotencyKey?: string } = {}): Promise<StartedApplication> {
+    return this.submitForm<StartedApplication>('/api/v1/applications', input, o);
+  }
+
+  /** Ask for a visit. There is no code to confirm: staff reply by email. */
+  submitVisit(input: VisitInput, o: { signal?: AbortSignal; idempotencyKey?: string } = {}): Promise<VisitReceipt> {
+    return this.submitForm<VisitReceipt>('/api/v1/visits', input, o);
+  }
+
+  private async submitForm<T>(path: string, input: unknown, o: { signal?: AbortSignal; idempotencyKey?: string }): Promise<T> {
+    // One key for the whole logical attempt: every retry below carries it, so the server does the work once.
+    const key = o.idempotencyKey ?? globalThis.crypto.randomUUID();
+    let refreshedToken = false;
+    let waits = 0;
+    for (;;) {
+      const token = await this.token();
+      try {
+        const accepted = await this.request<T>('POST', path, { body: input, headers: { 'X-Form-Token': token, 'Idempotency-Key': key }, signal: o.signal });
+        this.formToken = undefined; // spent: the next submission needs its own
+        return accepted;
+      } catch (e) {
+        if (!(e instanceof OssaApiError)) throw e;
+        // The ticket is single-use and time-limited. Fetch a fresh one and try once more with the same key.
+        if (['form_expired', 'form_invalid', 'form_used'].includes(e.code) && !refreshedToken) {
+          refreshedToken = true;
+          this.formToken = undefined;
+          await sleep(2100, o.signal); // the server takes one submission per client every two seconds
+          continue;
+        }
+        // The form was sent a moment too quickly after it opened.
+        if (e.code === 'too_fast' && waits++ < 2) {
+          await sleep((e.retryAfterSec ?? 3) * 1000, o.signal);
+          continue;
+        }
+        // An identical request is still being processed (a double click): wait for its answer.
+        if (e.code === 'request_in_progress' && waits++ < 4) {
+          await sleep(1000, o.signal);
+          continue;
+        }
+        throw e;
+      }
+    }
+  }
+
+  verify(app: Pick<StartedApplication, 'applicationId' | 'verificationToken'>, channel: Channel, code: string, o: { signal?: AbortSignal } = {}): Promise<VerifyResult> {
+    return this.request<VerifyResult>('POST', `/api/v1/applications/${encodeURIComponent(app.applicationId)}/verify`, {
+      body: { channel, code: code.replace(/\s+/g, ''), verificationToken: app.verificationToken },
+      signal: o.signal,
+      retry: false, // never auto-retry a code: each attempt counts against the limit
+    });
+  }
+
+  resend(app: Pick<StartedApplication, 'applicationId' | 'verificationToken'>, channel: Channel, o: { signal?: AbortSignal } = {}): Promise<{ resendAfterSec: number }> {
+    return this.request('POST', `/api/v1/applications/${encodeURIComponent(app.applicationId)}/resend`, { body: { channel, verificationToken: app.verificationToken }, signal: o.signal, retry: false });
+  }
+
+  /* ---------------------------------------------------------------- plumbing */
+
+  protected async request<T>(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; retry?: boolean; credentials?: 'omit' | 'same-origin' | 'include' } = {}): Promise<T> {
+    const max = o.retry === false ? 0 : this.retries;
+    for (let attempt = 0; ; attempt++) {
+      let res: Response;
+      try {
+        res = await this.f(this.base + path, {
+          method,
+          headers: { Accept: 'application/json', ...(o.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...o.headers },
+          body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+          signal: o.signal,
+          credentials: o.credentials ?? 'omit',
+        });
+      } catch (e) {
+        if (o.signal?.aborted || attempt >= max) throw new OssaApiError(0, 'network', 'We could not reach the server. Check your connection and try again.');
+        await sleep(backoff(attempt), o.signal);
+        continue;
+      }
+      if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+
+      const retryAfter = Number(res.headers.get('retry-after')) || undefined;
+      const body = (await res.json().catch(() => ({}))) as ErrorBody;
+      const err = new OssaApiError(res.status, body.error?.code ?? 'error', body.error?.message ?? 'Something went wrong. Please try again.', body.error?.details?.fields ?? {}, retryAfter, body.error?.requestId);
+      // A plain 500 is a fault that waiting will not cure; 502 to 504 usually mean the server is still starting.
+      if (res.status >= 500 && attempt < (res.status === 500 ? Math.min(max, 2) : max)) {
+        await sleep(backoff(attempt), o.signal);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+/* ======================================================================== */
+/* Staff client                                                              */
+/* ======================================================================== */
+
+export interface StaffUser {
+  id: string;
+  email: string;
+  role: 'admin' | 'reviewer';
+  mfaEnabled: boolean;
+}
+export type SignInResult =
+  | { status: 'ok'; user: StaffUser }
+  | { status: 'mfa_required'; mfaToken: string }
+  | { status: 'mfa_setup_required'; user: StaffUser };
+
+export interface AdminApplication {
+  id: string;
+  reference: string;
+  kind: 'application' | 'viewing';
+  status: string;
+  name: string;
+  email: string;
+  phone?: string;
+  message?: string;
+  notes?: string;
+  tier?: string;
+  programmes: string[];
+  experience?: string;
+  flags: string[];
+  possibleDuplicates: string[];
+  createdAt: string;
+  submittedAt?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+export type VisitStatus = 'requested' | 'confirmed' | 'declined' | 'completed' | 'cancelled';
+
+export interface AdminVisit {
+  id: string;
+  reference: string;
+  status: VisitStatus;
+  name: string;
+  email: string;
+  phone?: string;
+  day: string;
+  time: VisitTime;
+  interests: VisitInterest[];
+  membership?: VisitMembership;
+  note?: string;
+  notes?: string;
+  flags: string[];
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+const query = (q: object): string => {
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
+  return qs ? `?${qs}` : '';
+};
+
+/**
+ * Staff sign-in for the admin screens.
+ *  - the access token lives in memory only (never localStorage: a script injected
+ *    into the page could read it)
+ *  - the refresh token is an HttpOnly cookie the browser sends by itself, so this
+ *    client must be created with credentials: 'include' and the API must be on
+ *    the same site (e.g. app.ossa.example and api.ossa.example)
+ *  - an expired access token is refreshed once, transparently, with concurrent
+ *    callers sharing a single refresh
+ */
+export class OssaAdminClient extends OssaClient {
+  private access?: string;
+  private refreshing?: Promise<boolean>;
+  private readonly csrf = { 'X-OSSA-CSRF': '1' };
+
+  async signIn(email: string, password: string): Promise<SignInResult> {
+    const r = await this.request<{ status: SignInResult['status']; accessToken?: string; mfaToken?: string; user?: StaffUser }>('POST', '/api/v1/auth/login', { body: { email, password }, credentials: 'include', retry: false });
+    return this.adopt(r);
+  }
+
+  async submitSecondFactor(mfaToken: string, code: string): Promise<SignInResult> {
+    const r = await this.request<{ status: 'ok'; accessToken: string; user: StaffUser }>('POST', '/api/v1/auth/mfa/verify', { body: { mfaToken, code }, credentials: 'include', retry: false });
+    return this.adopt(r);
+  }
+
+  private adopt(r: { status: SignInResult['status']; accessToken?: string; mfaToken?: string; user?: StaffUser }): SignInResult {
+    if (r.status === 'mfa_required') return { status: 'mfa_required', mfaToken: r.mfaToken! };
+    this.access = r.accessToken;
+    return { status: r.status as 'ok' | 'mfa_setup_required', user: r.user! } as SignInResult;
+  }
+
+  /** Try to resume from the refresh cookie (call on page load). */
+  async resume(): Promise<boolean> {
+    return this.refresh();
+  }
+
+  private refresh(): Promise<boolean> {
+    this.refreshing ??= this.request<{ accessToken: string }>('POST', '/api/v1/auth/refresh', { headers: this.csrf, credentials: 'include', retry: false }).then(
+      (r) => {
+        this.access = r.accessToken;
+        return true;
+      },
+      () => {
+        this.access = undefined;
+        return false;
+      },
+    ).finally(() => {
+      this.refreshing = undefined;
+    });
+    return this.refreshing;
+  }
+
+  async signOut(): Promise<void> {
+    this.access = undefined;
+    await this.request('POST', '/api/v1/auth/logout', { headers: this.csrf, credentials: 'include', retry: false }).catch(() => undefined);
+  }
+
+  private async authed<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const go = () => this.request<T>(method, path, { body, headers: { Authorization: `Bearer ${this.access ?? ''}` }, credentials: 'include' });
+    try {
+      return await go();
+    } catch (e) {
+      if (e instanceof OssaApiError && e.status === 401 && (await this.refresh())) return go();
+      throw e;
+    }
+  }
+
+  me = () => this.authed<{ user: StaffUser; scope: 'full' | 'setup' }>('GET', '/api/v1/auth/me');
+  startMfaSetup = (password: string) => this.authed<{ secret: string; otpauthUri: string }>('POST', '/api/v1/auth/mfa/enroll', { password });
+  activateMfa = (code: string) => this.authed<{ recoveryCodes: string[] }>('POST', '/api/v1/auth/mfa/activate', { code });
+  changePassword = (current: string, next: string) => this.authed<void>('POST', '/api/v1/auth/password', { current, next });
+
+  listApplications = (q: { status?: string; kind?: string; email?: string; reference?: string; limit?: number; cursor?: string } = {}) =>
+    this.authed<{ items: AdminApplication[]; nextCursor?: string }>('GET', `/api/v1/admin/applications${query(q)}`);
+  getApplication = (id: string) => this.authed<AdminApplication>('GET', `/api/v1/admin/applications/${encodeURIComponent(id)}`);
+  setStatus = (id: string, status: string, note?: string) => this.authed<AdminApplication>('PATCH', `/api/v1/admin/applications/${encodeURIComponent(id)}`, { status, note });
+  erase = (id: string) => this.authed<void>('DELETE', `/api/v1/admin/applications/${encodeURIComponent(id)}`);
+
+  listVisits = (q: { status?: VisitStatus; day?: string; email?: string; reference?: string; limit?: number; cursor?: string } = {}) =>
+    this.authed<{ items: AdminVisit[]; nextCursor?: string }>('GET', `/api/v1/admin/visits${query(q)}`);
+  getVisit = (id: string) => this.authed<AdminVisit>('GET', `/api/v1/admin/visits/${encodeURIComponent(id)}`);
+  setVisitStatus = (id: string, status: VisitStatus, note?: string) => this.authed<AdminVisit>('PATCH', `/api/v1/admin/visits/${encodeURIComponent(id)}`, { status, note });
+  eraseVisit = (id: string) => this.authed<void>('DELETE', `/api/v1/admin/visits/${encodeURIComponent(id)}`);
+}

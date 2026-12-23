@@ -18,6 +18,9 @@ import type {
   SessionFamily,
   SessionRepo,
   Store,
+  VisitQuery,
+  VisitRecord,
+  VisitRepo,
 } from './types.js';
 
 const copy = <T>(v: T): T => structuredClone(v);
@@ -111,6 +114,43 @@ class MemApplications implements ApplicationRepo {
     r.emailKey = `erased:${r.id}`;
     r.nameKey = r.nameFuzzyKey = `erased:${r.id}`;
     r.isActive = false;
+    r.updatedAt = now;
+    return true;
+  }
+}
+
+class MemVisits implements VisitRepo {
+  private readonly rows = new Map<string, VisitRecord>();
+  async insert(rec: VisitRecord) {
+    if (this.rows.has(rec.id)) throw new DuplicateError('id');
+    for (const r of this.rows.values()) if (r.reference === rec.reference) throw new DuplicateError('reference');
+    this.rows.set(rec.id, copy(rec));
+  }
+  async get(id: string) {
+    const r = this.rows.get(id);
+    return r ? copy(r) : null;
+  }
+  async patch(id: string, patch: Partial<VisitRecord>, ifStatus?: VisitRecord['status']) {
+    const r = this.rows.get(id);
+    if (!r || (ifStatus && r.status !== ifStatus)) return null;
+    const next = { ...r, ...copy(patch), id: r.id };
+    this.rows.set(id, next);
+    return copy(next);
+  }
+  async list(q: VisitQuery) {
+    const rows = [...this.rows.values()].filter(
+      (r) => (!q.status || r.status === q.status) && (!q.day || r.day === q.day) && (!q.emailKey || r.emailKey === q.emailKey) && (!q.reference || r.reference === q.reference),
+    );
+    return pageOf(rows, (r) => r.createdAt, q.limit, q.cursor);
+  }
+  async anonymise(id: string, now: Date) {
+    const r = this.rows.get(id);
+    if (!r) return false;
+    r.nameEnc = r.emailEnc = '';
+    delete r.phoneEnc;
+    delete r.noteEnc;
+    delete r.notesEnc;
+    r.emailKey = `erased:${r.id}`;
     r.updatedAt = now;
     return true;
   }
@@ -269,6 +309,7 @@ class MemIdempotency implements IdempotencyRepo {
 export function createMemoryStore(): Store {
   return {
     applications: new MemApplications(),
+    visits: new MemVisits(),
     challenges: new MemChallenges(),
     admins: new MemAdmins(),
     sessions: new MemSessions(),

@@ -83,6 +83,55 @@ export interface ApplicationRepo {
   anonymise(id: string, now: Date): Promise<boolean>;
 }
 
+export type VisitStatus = 'requested' | 'confirmed' | 'declined' | 'completed' | 'cancelled';
+
+/** A request to come and see the club. Personal data is encrypted, as for applications. */
+export interface VisitRecord {
+  id: string;
+  reference: string;
+  status: VisitStatus;
+  nameEnc: string;
+  emailEnc: string;
+  phoneEnc?: string;
+  /** What the visitor wrote. */
+  noteEnc?: string;
+  /** What staff wrote. */
+  notesEnc?: string;
+  emailKey: string;
+  /** Calendar date at the club, YYYY-MM-DD. */
+  day: string;
+  time: string;
+  interests: string[];
+  membership?: string;
+  flags: string[];
+  ipHash: string;
+  uaHash: string;
+  createdAt: Date;
+  updatedAt: Date;
+  reviewedAt?: Date;
+  reviewedBy?: string;
+}
+
+export interface VisitQuery {
+  status?: VisitStatus;
+  day?: string;
+  emailKey?: string;
+  reference?: string;
+  limit: number;
+  cursor?: string;
+}
+
+export interface VisitRepo {
+  /** Throws DuplicateError if the id or reference is taken. */
+  insert(rec: VisitRecord): Promise<void>;
+  get(id: string): Promise<VisitRecord | null>;
+  /** Atomic update. With `ifStatus`, applies only while the record still has that status. */
+  patch(id: string, patch: Partial<VisitRecord>, ifStatus?: VisitStatus): Promise<VisitRecord | null>;
+  list(q: VisitQuery): Promise<Page<VisitRecord>>;
+  /** Erasure: removes personal data, keeps the row. */
+  anonymise(id: string, now: Date): Promise<boolean>;
+}
+
 export interface Challenge {
   appId: string;
   channel: Channel;
@@ -212,6 +261,7 @@ export interface IdempotencyRepo {
 
 export interface Store {
   applications: ApplicationRepo;
+  visits: VisitRepo;
   challenges: ChallengeRepo;
   admins: AdminUserRepo;
   sessions: SessionRepo;

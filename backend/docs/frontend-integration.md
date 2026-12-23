@@ -1,6 +1,6 @@
 # Wiring the website to this API
 
-The website bundle you already have submits nothing. To connect it:
+**Status:** the website in `frontend/` is connected (`src/lib/api/`, `src/pages/Apply.tsx`, `src/meet/lib/visit.ts`). The notes below explain the flow and how to connect another site:
 
 1. Copy `client/ossa-api.ts` and `client/debounce.ts` into the site (they have no dependencies).
 2. Add the site's origin to `CORS_ORIGINS` on the API (exact, e.g. `https://ossa.example`).

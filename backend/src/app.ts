@@ -4,6 +4,7 @@ import { AuthService } from './auth/service.js';
 import type { Ctx } from './context.js';
 import { AdminApplications, ApplicationService } from './modules/applications.js';
 import { OtpService } from './modules/otp.js';
+import { AdminVisits, VisitService } from './modules/visits.js';
 import './http/augment.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { accessLog, corsPolicy, globalLimit, jsonOnly, noStore, originGuard, rejectDangerousKeys, requestContext, securityHeaders } from './http/middleware.js';
@@ -15,12 +16,14 @@ export interface Services {
   otp: OtpService;
   applications: ApplicationService;
   adminApplications: AdminApplications;
+  visits: VisitService;
+  adminVisits: AdminVisits;
   auth: AuthService;
 }
 
 export function buildServices(ctx: Ctx): Services {
   const otp = new OtpService(ctx);
-  return { otp, applications: new ApplicationService(ctx, otp), adminApplications: new AdminApplications(ctx), auth: new AuthService(ctx) };
+  return { otp, applications: new ApplicationService(ctx, otp), adminApplications: new AdminApplications(ctx), visits: new VisitService(ctx), adminVisits: new AdminVisits(ctx), auth: new AuthService(ctx) };
 }
 
 /**
@@ -59,9 +62,9 @@ export function createApp(ctx: Ctx, services: Services = buildServices(ctx)): Ex
   app.use(cookieParser());
   app.use(rejectDangerousKeys);
 
-  app.use('/api/v1', publicRoutes(ctx, services.applications));
+  app.use('/api/v1', publicRoutes(ctx, services.applications, services.visits));
   app.use('/api/v1/auth', authRoutes(ctx, services.auth));
-  app.use('/api/v1/admin', adminRoutes(ctx, services.adminApplications));
+  app.use('/api/v1/admin', adminRoutes(ctx, services.adminApplications, services.adminVisits));
 
   app.use(notFoundHandler);
   app.use(errorHandler(ctx));

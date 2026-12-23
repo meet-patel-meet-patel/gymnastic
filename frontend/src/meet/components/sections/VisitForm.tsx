@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { club, disciplines, tiers, visitTimes } from '../../content/site'
+import { prepareForm, useSlow } from '@/lib/api'
 import { submitVisit, type VisitRequest } from '../../lib/visit'
 import { BrandEmblem } from '../navigation/BrandEmblem'
 import { Arrow } from '../ui/Kicker'
@@ -25,6 +26,7 @@ const EMPTY: VisitRequest = {
   interests: [],
   membership: '',
   note: '',
+  website: '',
 }
 
 /** Each message names the problem and how to put it right. */
@@ -78,7 +80,10 @@ export function VisitForm() {
   const [errors, setErrors] = useState<Errors>({})
   const [showSummary, setShowSummary] = useState(false)
   const [status, setStatus] = useState<Status>('editing')
-  const [demo, setDemo] = useState(false)
+  /** Reference of the saved request; null when no backend is configured. */
+  const [reference, setReference] = useState<string | null>(null)
+  const [failure, setFailure] = useState('')
+  const demo = reference === null
 
   const form = useRef<HTMLFormElement>(null)
   const summary = useRef<HTMLDivElement>(null)
@@ -149,24 +154,38 @@ export function VisitForm() {
     setShowSummary(false)
     sending.current = true
     setStatus('sending')
-    try {
-      const result = await submitVisit({
-        ...values,
-        name: values.name.trim(),
-        email: values.email.trim(),
-        phone: values.phone.trim(),
-        note: values.note.trim(),
-      })
-      setDemo(result.demo)
+    const result = await submitVisit({
+      ...values,
+      name: values.name.trim(),
+      email: values.email.trim(),
+      phone: values.phone.trim(),
+      note: values.note.trim(),
+    })
+    sending.current = false
+
+    if (result.kind !== 'failed') {
+      setReference(result.kind === 'sent' ? result.reference : null)
       setStatus('sent')
       requestAnimationFrame(() => done.current?.focus())
-    } catch {
-      setStatus('failed')
-      requestAnimationFrame(() => failed.current?.focus())
-    } finally {
-      sending.current = false
+      return
     }
+    // The server checks more than we can here (does the phone number exist?): show its answers in place.
+    const refused: Errors = {}
+    for (const f of FIELDS) if (result.fields[f]) refused[f] = result.fields[f]
+    if (Object.keys(refused).length > 0) {
+      setErrors(refused)
+      setShowSummary(true)
+      setStatus('editing')
+      requestAnimationFrame(() => summary.current?.focus())
+      return
+    }
+    setFailure(result.message)
+    setStatus('failed')
+    requestAnimationFrame(() => failed.current?.focus())
   }
+
+  const busy = status === 'sending'
+  const slow = useSlow(busy)
 
   const chosenDay = days.find((d) => d.value === values.day)
   const chosenTime = visitTimes.find((t) => t.id === values.time)
@@ -188,6 +207,7 @@ export function VisitForm() {
           ) : (
             <>
               We will confirm your visit on {when} by email to <strong>{values.email.trim()}</strong> {club.replyTime}.
+              Your reference is <strong>{reference}</strong>.
             </>
           )}
         </p>
@@ -197,14 +217,13 @@ export function VisitForm() {
           </p>
         )}
         <button type="button" className="text-link visit-done__edit" onClick={() => setStatus('editing')}>
-          Change details
+          {demo ? 'Change details' : 'Send another request'}
         </button>
       </div>
     )
   }
 
   const describe = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(' ') || undefined
-  const busy = status === 'sending'
 
   return (
     <form
@@ -212,9 +231,18 @@ export function VisitForm() {
       className="visit-panel visit-form"
       noValidate
       onSubmit={submit}
+      onFocus={prepareForm}
       aria-labelledby="visit-form-title"
       aria-busy={busy}
     >
+      {/* honeypot: people never see it, many bots fill it */}
+      <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }}>
+        <label>
+          Website
+          <input tabIndex={-1} autoComplete="off" value={values.website} onChange={(e) => set('website', e.target.value)} />
+        </label>
+      </div>
+
       <div className="visit-form__head">
         {/* an invitation card's letterhead: the club's emblem over the title */}
         <p className="visit-form__crest meet-label">
@@ -449,7 +477,7 @@ export function VisitForm() {
 
       {status === 'failed' && (
         <p ref={failed} tabIndex={-1} className="form-failed" role="alert">
-          Your request could not be sent. Your answers are still here: try again, or write to{' '}
+          Your request could not be sent. {failure} Your answers are still here. You can also write to{' '}
           <a href={`mailto:${club.email}`}>{club.email}</a>.
         </p>
       )}
@@ -462,8 +490,8 @@ export function VisitForm() {
         <p className="field__help">We use these details only to arrange your visit.</p>
       </div>
 
-      <p className="sr-only" role="status">
-        {busy ? 'Sending your request.' : ''}
+      <p className={slow ? 'field__help' : 'sr-only'} role="status">
+        {slow ? 'Our server is waking up. This can take up to a minute. Please keep this page open.' : busy ? 'Sending your request.' : ''}
       </p>
     </form>
   )

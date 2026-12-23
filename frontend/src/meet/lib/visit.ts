@@ -1,4 +1,6 @@
-import type { TierId } from '../content/site'
+import { api, errorText, keyPerPayload } from '@/lib/api'
+import { OssaApiError, type VisitInput, type VisitInterest, type VisitTime } from '@/lib/api/ossa-api'
+import { disciplines, type TierId } from '../content/site'
 
 export type VisitRequest = {
   name: string
@@ -7,32 +9,37 @@ export type VisitRequest = {
   /** Local calendar date, YYYY-MM-DD. */
   day: string
   time: string
+  /** Discipline names, as shown on the form. */
   interests: string[]
   membership: TierId | ''
   note: string
+  /** Honeypot. Humans never see it; bots fill it. */
+  website: string
 }
 
-export type VisitResult = { demo: boolean }
+export type VisitResult =
+  | { kind: 'sent'; reference: string }
+  /** No backend is configured: nothing was sent, and the page says so. */
+  | { kind: 'demo' }
+  | { kind: 'failed'; message: string; fields: Record<string, string> }
 
-/**
- * Where visit requests are sent. Set VITE_VISIT_ENDPOINT (for example your Express
- * route, POST /api/visits) to go live; it receives the VisitRequest as JSON.
- * Without it the form runs as a preview: it waits briefly, sends nothing and
- * says so on the confirmation.
- */
-const ENDPOINT: string | undefined = import.meta.env.VITE_VISIT_ENDPOINT
+const keyFor = keyPerPayload()
 
+/** Send a visit request to the backend (POST /api/v1/visits). */
 export async function submitVisit(request: VisitRequest): Promise<VisitResult> {
-  if (!ENDPOINT) {
+  if (!api) {
     await new Promise((resolve) => setTimeout(resolve, 900))
-    return { demo: true }
+    return { kind: 'demo' }
   }
-
-  const response = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
-  })
-  if (!response.ok) throw new Error(`Visit request failed with ${response.status}`)
-  return { demo: false }
+  const input: VisitInput = {
+    ...request,
+    time: request.time as VisitTime,
+    interests: disciplines.filter((d) => request.interests.includes(d.name)).map((d) => d.id as VisitInterest),
+  }
+  try {
+    const { reference } = await api.submitVisit(input, { idempotencyKey: keyFor(input) })
+    return { kind: 'sent', reference }
+  } catch (e) {
+    return { kind: 'failed', message: errorText(e), fields: e instanceof OssaApiError ? e.fields : {} }
+  }
 }

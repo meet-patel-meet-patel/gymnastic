@@ -22,9 +22,9 @@ Everything here is set up so nothing is invented about real people.
 | Photography | None supplied. Slots show a contact-print placeholder. | `src/content/photography.ts` — map each slot key to an image path |
 | Member stories and testimonials | Intentionally empty. The Register shows a ledger of reserved entries. | `src/content/stories.ts` — each entry needs `consent: true` |
 | Coaches, rooms, prices, address, hours | Placeholder copy. | `src/content/coaches.ts`, `house.ts`, `membership.ts`, `site.ts` |
-| Application form | Validates, then either POSTs or prepares an email. | `.env`: `VITE_APPLICATION_ENDPOINT=https://…` |
+| Visit and application forms | Send to the backend at `VITE_API_URL`. | `.env` (local), `.env.production` (live) |
 
-With no endpoint set, submitting opens a pre-filled `mailto:` to the address in `site.ts`. Nothing is sent to a server that does not exist.
+With no `VITE_API_URL`, the visit form is a preview and the application form opens a pre-filled `mailto:`; both say that nothing was sent. `src/lib/api/ossa-api.ts` and `debounce.ts` are copies of `backend/client/`: edit them there and copy them over (a backend test checks that they match).
 
 ## Structure
 

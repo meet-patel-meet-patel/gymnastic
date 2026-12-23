@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 interface ImportMetaEnv {
   readonly VITE_ROUTER?: 'hash' | 'memory' | 'browser';
-  readonly VITE_APPLICATION_ENDPOINT?: string;
+  readonly VITE_API_URL?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;

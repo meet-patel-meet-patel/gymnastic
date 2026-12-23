@@ -7,6 +7,7 @@ import { normalizeEmail } from '../../lib/normalize.js';
 import { cleanText } from '../../lib/sanitize.js';
 import { audit } from '../../modules/audit.js';
 import type { AdminApplications } from '../../modules/applications.js';
+import { visitStatusSchema, type AdminVisits } from '../../modules/visits.js';
 import { fieldErrors } from '../../modules/schema.js';
 import { handle, metaOf } from '../middleware.js';
 
@@ -24,6 +25,18 @@ const listSchema = z
   })
   .strict();
 
+const visitListSchema = z
+  .object({
+    status: visitStatusSchema.optional(),
+    day: z.iso.date().optional(),
+    email: z.string().max(254).optional(),
+    reference: z.string().regex(/^VISIT-[A-Z0-9]{4}-[A-Z0-9]{4}$/).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    cursor: z.string().max(300).optional(),
+  })
+  .strict();
+const visitPatchSchema = z.object({ status: visitStatusSchema, note: z.string().max(500).optional() }).strict();
+
 const patchSchema = z.object({ status: z.enum(['in_review', 'submitted', 'accepted', 'waitlisted', 'declined', 'withdrawn']), note: z.string().max(500).optional() }).strict();
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -33,7 +46,7 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 }
 
 /** Staff API. Every route needs a live session; erasure and the audit trail are admin-only. Every read or change of personal data is audited. */
-export function adminRoutes(ctx: Ctx, apps: AdminApplications): Router {
+export function adminRoutes(ctx: Ctx, apps: AdminApplications, visits: AdminVisits): Router {
   const r = Router();
   r.use(requireAuth(ctx), requireRole('admin', 'reviewer'));
   const actor = (req: Express.Request) => ({ id: req.auth!.userId, role: req.auth!.role });
@@ -94,6 +107,70 @@ export function adminRoutes(ctx: Ctx, apps: AdminApplications): Router {
       if (!ID_RE.test(id)) throw new AppError(404, 'not_found', 'No such application.');
       await apps.erase(id);
       await audit(ctx, metaOf(req), 'application.erase', 'ok', { actor: actor(req), targetType: 'application', targetId: id });
+      res.status(204).end();
+    }),
+  );
+
+  const visitId = (req: { params: Record<string, unknown> }): string => {
+    const id = String(req.params.id);
+    if (!ID_RE.test(id)) throw new AppError(404, 'not_found', 'No such visit request.');
+    return id;
+  };
+
+  r.get(
+    '/visits',
+    handle(async (req, res) => {
+      const q = parse(visitListSchema, req.query);
+      let email: string | undefined;
+      if (q.email) {
+        try {
+          email = normalizeEmail(q.email).canonical;
+        } catch {
+          res.json({ items: [] });
+          return;
+        }
+      }
+      const page = await visits.list({ ...q, email });
+      await audit(ctx, metaOf(req), 'visit.list', 'ok', { actor: actor(req), meta: { count: page.items.length } });
+      res.json(page);
+    }),
+  );
+
+  r.get(
+    '/visits/:id',
+    handle(async (req, res) => {
+      const id = visitId(req);
+      const view = await visits.get(id);
+      await audit(ctx, metaOf(req), 'visit.view', 'ok', { actor: actor(req), targetType: 'visit', targetId: id });
+      res.json(view);
+    }),
+  );
+
+  r.patch(
+    '/visits/:id',
+    handle(async (req, res) => {
+      const id = visitId(req);
+      const body = parse(visitPatchSchema, req.body);
+      const note = body.note ? cleanText(body.note, { max: 500 }) || undefined : undefined;
+      const entry = { actor: actor(req), targetType: 'visit', targetId: id, meta: { to: body.status } };
+      try {
+        const view = await visits.setStatus(id, body.status, note, actor(req));
+        await audit(ctx, metaOf(req), 'visit.status', 'ok', entry);
+        res.json(view);
+      } catch (e) {
+        await audit(ctx, metaOf(req), 'visit.status', 'denied', entry);
+        throw e;
+      }
+    }),
+  );
+
+  r.delete(
+    '/visits/:id',
+    requireRole('admin'),
+    handle(async (req, res) => {
+      const id = visitId(req);
+      await visits.erase(id);
+      await audit(ctx, metaOf(req), 'visit.erase', 'ok', { actor: actor(req), targetType: 'visit', targetId: id });
       res.status(204).end();
     }),
   );

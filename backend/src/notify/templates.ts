@@ -62,7 +62,7 @@ export function duplicateEmail(p: { site: string; firstName: string; reference: 
 }
 
 /** Sent to staff. Reference only: personal details stay inside the staff console. */
-export function staffEmail(p: { site: string; reference: string; kind: 'application' | 'viewing'; flags: string[] }): Rendered {
+export function staffEmail(p: { site: string; reference: string; kind: 'application' | 'viewing' | 'visit request'; flags: string[] }): Rendered {
   const lines = [`A new ${p.kind} is ready for review.`, p.flags.length ? `Flags: ${p.flags.join(', ')}` : 'No flags.', 'Sign in to the staff console to read it.'];
   return {
     subject: `${p.site}: new ${p.kind} ${p.reference}`,

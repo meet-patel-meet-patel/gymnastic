@@ -60,6 +60,8 @@ export function harness(o: HarnessOptions = {}): Harness {
         global: { points: 100_000, duration: 60 },
         submit_burst: { points: 100_000, duration: 1 },
         submit_ip: { points: 100_000, duration: 60 },
+        visit_ip: { points: 100_000, duration: 60 },
+        visit_identity: { points: 100_000, duration: 60 },
         submit_identity: { points: 100_000, duration: 60 },
         otp_dest_email: { points: 100_000, duration: 60 },
         otp_dest_phone: { points: 100_000, duration: 60 },
@@ -158,3 +160,34 @@ export function login(h: Harness, email: string, password: string) {
 }
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** The first open (non-Sunday) day at least two days out, by the harness clock. */
+export function visitDay(h: Harness, from = 2): string {
+  for (let i = from; ; i++) {
+    const d = new Date(h.clock.now + i * 86_400_000);
+    if (d.getUTCDay() !== 0) return d.toISOString().slice(0, 10);
+  }
+}
+
+export function visitBody(h: Harness, over: Record<string, unknown> = {}): Record<string, unknown> {
+  seq += 1;
+  return {
+    name: 'Test Visitor',
+    email: `visitor.${seq}@example.com`,
+    phone: '+44 7400 123456',
+    day: visitDay(h),
+    time: 'morning',
+    interests: ['strength'],
+    membership: 'club',
+    note: 'An old knee injury.',
+    ...over,
+  };
+}
+
+export async function requestVisit(h: Harness, body: Record<string, unknown>, o: ApplyOptions = {}) {
+  const token = o.token === undefined ? await formToken(h) : o.token;
+  let req = api(h).post('/api/v1/visits').set('Origin', o.origin ?? ORIGIN);
+  if (token) req = req.set('X-Form-Token', token);
+  if (o.key) req = req.set('Idempotency-Key', o.key);
+  return req.send(body);
+}

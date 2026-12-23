@@ -83,6 +83,50 @@ export function applicationSchema(env: Pick<Env, 'DEFAULT_PHONE_REGION' | 'ALLOW
     }));
 }
 
+export const VISIT_TIMES = ['morning', 'midday', 'evening'] as const;
+export const VISIT_INTERESTS = ['strength', 'conditioning', 'recovery'] as const;
+export const VISIT_MEMBERSHIPS = ['club', 'performance', 'private'] as const;
+
+export interface ParsedVisit {
+  name: NormalName;
+  email: NormalEmail;
+  phone?: NormalPhone;
+  day: string;
+  time: (typeof VISIT_TIMES)[number];
+  interests: Array<(typeof VISIT_INTERESTS)[number]>;
+  membership?: (typeof VISIT_MEMBERSHIPS)[number];
+  note?: string;
+  website?: string;
+  captchaToken?: string;
+}
+
+/** The "book a visit" form. Same rules as applications: strict, capped and normalised. The booking window is checked by the service, which has the clock. */
+export function visitSchema(env: Pick<Env, 'DEFAULT_PHONE_REGION' | 'ALLOWED_PHONE_REGIONS'>) {
+  return z
+    .object({
+      name: z.string().min(1, 'Enter your name.').max(200).transform(via(normalizeName)),
+      email: z.string().min(1, 'Enter your email address.').max(320).transform(via(normalizeEmail)),
+      phone: z
+        .string()
+        .max(40)
+        .optional()
+        .transform(via((v: string | undefined) => (v && v.trim() ? normalizePhone(v, { defaultRegion: env.DEFAULT_PHONE_REGION, allowedRegions: env.ALLOWED_PHONE_REGIONS }) : undefined))),
+      day: z.iso.date('Choose a day for your visit.').refine((d) => new Date(d).getUTCDay() !== 0, 'Sundays are for members. Choose another day.'),
+      time: z.enum(VISIT_TIMES, { error: 'Choose a time of day.' }),
+      interests: z.array(z.enum(VISIT_INTERESTS)).max(VISIT_INTERESTS.length).default([]),
+      membership: z.enum(['', ...VISIT_MEMBERSHIPS]).optional(),
+      note: z
+        .string()
+        .max(500)
+        .optional()
+        .transform((v) => (v ? cleanText(v, { max: 500, multiline: true }) || undefined : undefined)),
+      website: z.string().max(200).optional(),
+      captchaToken: z.string().max(4096).optional(),
+    })
+    .strict()
+    .transform((v): ParsedVisit => ({ ...v, interests: [...new Set(v.interests)], membership: v.membership || undefined }));
+}
+
 export const verifySchema = z
   .object({
     channel: z.enum(['email', 'phone']),

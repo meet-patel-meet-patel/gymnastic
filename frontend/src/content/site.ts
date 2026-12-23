@@ -20,8 +20,6 @@ export const site = {
     { days: 'Monday – Friday', time: '05:00 – 23:00' },
     { days: 'Saturday – Sunday', time: '07:00 – 21:00' },
   ],
-  /** Optional: POST target for the application form. Unset = prepared email. */
-  applicationEndpoint: (import.meta.env.VITE_APPLICATION_ENDPOINT as string | undefined) ?? '',
 } as const;
 
 export const nav: NavItem[] = [

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { tiers, type TierId } from '@/content/membership';
@@ -13,7 +13,9 @@ import {
   type FieldErrors,
   type SubmitResult,
 } from '@/lib/apply';
+import { prepareForm, useSlow } from '@/lib/api';
 import { EXPO, cn } from '@/lib/cn';
+import { CodeStep } from '@/components/forms/CodeStep';
 import { Field, describedBy, inputClass } from '@/components/forms/Fields';
 import { LineButton } from '@/components/ui/Buttons';
 import { Knurl, SectionLabel } from '@/components/ui/Bits';
@@ -50,7 +52,11 @@ export default function Apply() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SubmitResult | null>(null);
+  const [reference, setReference] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const slow = useSlow(busy);
+
+  useEffect(prepareForm, []);
 
   const id = (k: string) => `${uid}-${k}`;
   const set = <K extends keyof ApplicationData>(k: K, v: ApplicationData[K]) => {
@@ -60,20 +66,29 @@ export default function Apply() {
   const toggleProgramme = (p: ProgrammeId) =>
     set('programmes', data.programmes.includes(p) ? data.programmes.filter((x) => x !== p) : [...data.programmes, p]);
 
+  const focusFirstError = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  const toTop = () => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const found = validate(data);
     setErrors(found);
     if (Object.keys(found).length) {
-      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      focusFirstError();
       return;
     }
     setBusy(true);
     const r = await submitApplication(data);
     setBusy(false);
     setResult(r);
+    if (r.kind === 'error') {
+      setErrors(r.fields);
+      focusFirstError();
+      return;
+    }
     if (r.kind === 'prepared') window.location.href = r.mailto;
-    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    toTop();
   };
 
   const heading = intent === 'viewing' ? 'Request a *viewing.*' : 'Apply to *OSSA.*';
@@ -105,7 +120,18 @@ export default function Apply() {
           </aside>
 
           <div className="col-span-12 lg:col-span-6 lg:col-start-7">
-            {result && result.kind !== 'error' ? (
+            {result?.kind === 'started' && !reference ? (
+              <CodeStep
+                started={result.started}
+                email={data.email.trim()}
+                phone={data.phone.trim()}
+                onDone={(ref) => {
+                  setReference(ref);
+                  toTop();
+                }}
+                onBack={() => setResult(null)}
+              />
+            ) : result && result.kind !== 'error' ? (
               <motion.div
                 role="status"
                 initial={reduce ? false : { opacity: 0, y: 24 }}
@@ -113,13 +139,13 @@ export default function Apply() {
                 transition={{ duration: 0.8, ease: EXPO }}
                 className="border-t border-ink pt-10"
               >
-                <p className="label text-bronze">{result.kind === 'sent' ? 'Received' : 'Prepared'}</p>
+                <p className="label text-bronze">{result.kind === 'started' ? 'Received' : 'Prepared'}</p>
                 <h2 className="display mt-4 text-[clamp(2.4rem,4.4vw,4.4rem)] leading-[0.98]">
-                  {result.kind === 'sent' ? 'Thank you. We will write to you.' : 'Your application is ready to send.'}
+                  {result.kind === 'started' ? 'Thank you. We will write to you.' : 'Your application is ready to send.'}
                 </h2>
-                {result.kind === 'sent' ? (
+                {result.kind === 'started' ? (
                   <p className="mt-6 max-w-[46ch] leading-relaxed text-stone">
-                    We read every application ourselves and reply within two working days.
+                    We read every application ourselves and reply within two working days. Your reference is <strong className="font-medium text-ink">{reference}</strong>.
                   </p>
                 ) : (
                   <>
@@ -279,11 +305,12 @@ export default function Apply() {
                   </select>
                 </Field>
 
-                <Field id={id('msg')} label="How do you train today, and what do you want from us?" optional>
+                <Field id={id('msg')} label="How do you train today, and what do you want from us?" optional error={errors.message}>
                   <textarea
                     id={id('msg')}
                     name="message"
                     rows={4}
+                    maxLength={1000}
                     value={data.message}
                     onChange={(e) => set('message', e.target.value)}
                     className={cn(inputClass(false), 'resize-y')}
@@ -328,6 +355,9 @@ export default function Apply() {
                   </LineButton>
                   <p className="label max-w-[28ch] text-stone">Indicative rates are shown on the home page. There is no fee to apply.</p>
                 </div>
+                <p role="status" className="text-[0.95rem] text-stone empty:hidden">
+                  {slow ? 'Our server is waking up. This can take up to a minute. Please keep this page open.' : ''}
+                </p>
               </form>
             )}
           </div>

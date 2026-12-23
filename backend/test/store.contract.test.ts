@@ -12,7 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { DuplicateError } from '../src/lib/errors.js';
 import { createMemoryStore } from '../src/store/memory.js';
 import { createMongoStore } from '../src/store/mongo.js';
-import type { ApplicationRecord, Store } from '../src/store/types.js';
+import type { ApplicationRecord, Store, VisitRecord } from '../src/store/types.js';
 
 interface Made {
   store: Store;
@@ -44,6 +44,28 @@ if (MONGO_URI) {
 let n = 0;
 const T0 = new Date('2026-03-01T12:00:00Z');
 const at = (ms: number) => new Date(T0.getTime() + ms);
+
+function visit(over: Partial<VisitRecord> = {}): VisitRecord {
+  n += 1;
+  return {
+    id: `vis_${n.toString().padStart(6, '0')}`,
+    reference: `VISIT-${n.toString().padStart(4, '0')}-ABCD`,
+    status: 'requested',
+    nameEnc: 'v1.n',
+    emailEnc: 'v1.e',
+    noteEnc: 'v1.note',
+    emailKey: `ek_${n}`,
+    day: '2026-03-03',
+    time: 'morning',
+    interests: ['strength'],
+    flags: [],
+    ipHash: 'ip',
+    uaHash: 'ua',
+    createdAt: T0,
+    updatedAt: T0,
+    ...over,
+  };
+}
 
 function rec(over: Partial<ApplicationRecord> = {}): ApplicationRecord {
   n += 1;
@@ -249,6 +271,50 @@ describe.each(impls)('store contract: %s', (_name, make) => {
       for (const r of [a, b, c]) await s.applications.insert(r);
       expect((await s.applications.findSimilarByName('n2', 'f1', b.id)).map((x) => x.id)).toEqual([a.id]);
       expect(await s.applications.findSimilarByName('zz', 'zz', '')).toEqual([]);
+    });
+  });
+
+  describe('visits', () => {
+    it('stores, reads back, and refuses a repeated id or reference', async () => {
+      const s = made.store;
+      const v = visit({ phoneEnc: 'v1.p', membership: 'club' });
+      await s.visits.insert(v);
+      expect(await s.visits.get(v.id)).toMatchObject({ id: v.id, day: '2026-03-03', interests: ['strength'], membership: 'club', createdAt: T0 });
+      expect(await s.visits.get('vis_nobody')).toBeNull();
+      await expect(s.visits.insert(visit({ reference: v.reference }))).rejects.toMatchObject({ field: 'reference' });
+      await expect(s.visits.insert(visit({ id: v.id }))).rejects.toMatchObject({ field: 'id' });
+    });
+
+    it('patches only while the status still matches', async () => {
+      const s = made.store;
+      const v = visit();
+      await s.visits.insert(v);
+      const race = await Promise.all([s.visits.patch(v.id, { status: 'confirmed' }, 'requested'), s.visits.patch(v.id, { status: 'declined' }, 'requested')]);
+      expect(race.filter(Boolean)).toHaveLength(1);
+    });
+
+    it('lists newest first with filters and a stable cursor', async () => {
+      const s = made.store;
+      const rows = [0, 1, 2].map((i) => visit({ day: '2026-04-01', createdAt: at(i * 1000) }));
+      for (const r of rows) await s.visits.insert(r);
+      const p1 = await s.visits.list({ day: '2026-04-01', limit: 2 });
+      expect(p1.items.map((x) => x.id)).toEqual([rows[2]!.id, rows[1]!.id]);
+      const p2 = await s.visits.list({ day: '2026-04-01', limit: 2, cursor: p1.nextCursor });
+      expect(p2.items.map((x) => x.id)).toEqual([rows[0]!.id]);
+      expect(p2.nextCursor).toBeUndefined();
+      expect((await s.visits.list({ emailKey: rows[1]!.emailKey, limit: 5 })).items).toHaveLength(1);
+      expect((await s.visits.list({ reference: rows[1]!.reference, status: 'confirmed', limit: 5 })).items).toHaveLength(0);
+    });
+
+    it('erases personal data but keeps the row', async () => {
+      const s = made.store;
+      const v = visit({ phoneEnc: 'v1.p', notesEnc: 'v1.s' });
+      await s.visits.insert(v);
+      expect(await s.visits.anonymise(v.id, at(5))).toBe(true);
+      const after = (await s.visits.get(v.id))!;
+      expect(after).toMatchObject({ nameEnc: '', emailEnc: '', reference: v.reference });
+      expect(after.phoneEnc ?? after.noteEnc ?? after.notesEnc).toBeUndefined();
+      expect(await s.visits.anonymise('vis_nobody', at(5))).toBe(false);
     });
   });
 

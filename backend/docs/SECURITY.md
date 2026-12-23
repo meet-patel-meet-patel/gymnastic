@@ -131,5 +131,5 @@ HSTS (production), `Secure` cookies, SMTP requires TLS ≥ 1.2, request body lim
 - **Staff see all applicants.** There is no per-staff data scoping; access is controlled by role and audited, not restricted by record.
 - **Phone verification proves control of a number, not identity.** VoIP numbers are flagged, not refused.
 - **The name fuzzy match is a heuristic** (soundex per word). It misses spelling pairs with different first letters (Catherine/Katherine) and flags some unrelated names.
-- **The frontend must be updated** to use the new endpoints (code-entry step, form token, honeypot, CAPTCHA widget) and to render API text safely. The website bundle delivered earlier does not yet call this API.
+- **The website has no CAPTCHA widget yet.** It uses the form token, honeypot and code-entry step; add the widget before setting `CAPTCHA_PROVIDER`, or every submission will be refused.
 - **This has not had an independent penetration test or code audit.** The tests show the controls work as designed; they cannot show the design has no gaps. Get a review before handling real personal data.

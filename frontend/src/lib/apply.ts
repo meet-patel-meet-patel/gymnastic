@@ -1,4 +1,6 @@
 import { site } from '@/content/site';
+import { api, errorText, keyPerPayload } from '@/lib/api';
+import { OssaApiError, type ApplicationInput, type StartedApplication } from '@/lib/api/ossa-api';
 import { tiers, type TierId } from '@/content/membership';
 import { programmes, type ProgrammeId } from '@/content/programmes';
 
@@ -60,33 +62,34 @@ export function compose(d: ApplicationData): { subject: string; body: string } {
 }
 
 export type SubmitResult =
-  | { kind: 'sent' }
+  | { kind: 'started'; started: StartedApplication }
   | { kind: 'prepared'; mailto: string; subject: string; body: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; fields: FieldErrors };
+
+const keyFor = keyPerPayload();
 
 /**
- * Submit an application.
- *
- * There is deliberately no invented backend. If `VITE_APPLICATION_ENDPOINT`
- * is configured the application is POSTed there as JSON; otherwise it is
- * prepared as an email to the membership address and the visitor is told so.
+ * Submit an application. The backend answers with a ticket for the code step;
+ * the application reaches staff once the emailed code is confirmed. Without a
+ * configured backend it is prepared as an email and the visitor is told so.
  */
 export async function submitApplication(d: ApplicationData): Promise<SubmitResult> {
-  if (d.website) return { kind: 'sent' }; // honeypot: pretend success, send nothing
-  const { subject, body } = compose(d);
-  if (site.applicationEndpoint) {
-    try {
-      const res = await fetch(site.applicationEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ ...d, website: undefined, subject, summary: body }),
-      });
-      if (!res.ok) return { kind: 'error', message: `The server answered ${res.status}. Please try again, or write to ${site.email}.` };
-      return { kind: 'sent' };
-    } catch {
-      return { kind: 'error', message: `We could not reach the server. Please try again, or write to ${site.email}.` };
-    }
+  if (!api) {
+    const { subject, body } = compose(d);
+    const mailto = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return { kind: 'prepared', mailto, subject, body };
   }
-  const mailto = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  return { kind: 'prepared', mailto, subject, body };
+  const input: ApplicationInput = {
+    ...d,
+    tier: d.tier || undefined,
+    experience: d.experience || undefined,
+    consent: true, // validate() has checked the box
+  };
+  try {
+    return { kind: 'started', started: await api.submitApplication(input, { idempotencyKey: keyFor(input) }) };
+  } catch (e) {
+    const fields: FieldErrors = {};
+    if (e instanceof OssaApiError) for (const [k, v] of Object.entries(e.fields)) if (k in d) fields[k as keyof ApplicationData] = v;
+    return { kind: 'error', message: errorText(e), fields };
+  }
 }

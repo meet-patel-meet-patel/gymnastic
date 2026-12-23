@@ -19,6 +19,9 @@ import type {
   SessionFamily,
   SessionRepo,
   Store,
+  VisitQuery,
+  VisitRecord,
+  VisitRepo,
 } from './types.js';
 
 /**
@@ -126,6 +129,55 @@ class MongoApplications implements ApplicationRepo {
         $set: { nameEnc: '', emailEnc: '', emailKey: `erased:${id}`, nameKey: `erased:${id}`, nameFuzzyKey: `erased:${id}`, isActive: false, updatedAt: now },
         $unset: { phoneEnc: '', messageEnc: '', notesEnc: '', phoneKey: '' },
       },
+    );
+    return r.matchedCount === 1;
+  }
+}
+
+class MongoVisits implements VisitRepo {
+  constructor(private readonly c: Collection<Doc<VisitRecord>>) {}
+
+  async insert(rec: VisitRecord) {
+    try {
+      await this.c.insertOne(toDoc(rec));
+    } catch (e) {
+      if (!isDup(e)) throw e;
+      throw new DuplicateError(Object.keys(e.keyPattern ?? {}).includes('reference') ? 'reference' : 'id');
+    }
+  }
+  async get(id: string) {
+    const d = await this.c.findOne({ _id: str(id) });
+    return d ? fromDoc<VisitRecord>(d) : null;
+  }
+  async patch(id: string, patch: Partial<VisitRecord>, ifStatus?: VisitRecord['status']) {
+    const filter: Filter<Doc<VisitRecord>> = { _id: str(id) };
+    if (ifStatus) filter.status = str(ifStatus) as VisitRecord['status'];
+    const d = await this.c.findOneAndUpdate(filter, { $set: withoutId(patch) as Partial<Doc<VisitRecord>> }, { returnDocument: 'after' });
+    return d ? fromDoc<VisitRecord>(d) : null;
+  }
+  async list(q: VisitQuery): Promise<Page<VisitRecord>> {
+    const filter: Filter<Doc<VisitRecord>> = {};
+    if (q.status) filter.status = str(q.status) as VisitRecord['status'];
+    if (q.day) filter.day = str(q.day);
+    if (q.emailKey) filter.emailKey = str(q.emailKey);
+    if (q.reference) filter.reference = str(q.reference);
+    if (q.cursor) {
+      const c = decodeCursor(q.cursor);
+      filter.$or = [{ createdAt: { $lt: c.at } }, { createdAt: c.at, _id: { $lt: c.id } }];
+    }
+    const docs = await this.c
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(q.limit + 1)
+      .toArray();
+    const items = docs.slice(0, q.limit).map((d) => fromDoc<VisitRecord>(d));
+    const last = items[items.length - 1];
+    return { items, nextCursor: docs.length > q.limit && last ? encodeCursor(last.createdAt, last.id) : undefined };
+  }
+  async anonymise(id: string, now: Date) {
+    const r = await this.c.updateOne(
+      { _id: str(id) },
+      { $set: { nameEnc: '', emailEnc: '', emailKey: `erased:${id}`, updatedAt: now }, $unset: { phoneEnc: '', noteEnc: '', notesEnc: '' } },
     );
     return r.matchedCount === 1;
   }
@@ -336,6 +388,13 @@ export async function ensureIndexes(db: Db): Promise<void> {
     { key: { status: 1, createdAt: -1 }, name: 'by_status' },
     { key: { createdAt: -1, _id: -1 }, name: 'by_created' },
   ]);
+  await db.collection('visits').createIndexes([
+    { key: { reference: 1 }, name: 'uniq_reference', unique: true },
+    { key: { emailKey: 1 }, name: 'by_email' },
+    { key: { status: 1, createdAt: -1 }, name: 'by_status' },
+    { key: { day: 1, createdAt: -1 }, name: 'by_day' },
+    { key: { createdAt: -1, _id: -1 }, name: 'by_created' },
+  ]);
   await db.collection('challenges').createIndex({ expiresAt: 1 }, { name: 'ttl_challenge', expireAfterSeconds: 86_400 });
   await db.collection('admins').createIndex({ email: 1 }, { name: 'uniq_admin_email', unique: true });
   await db.collection('session_families').createIndexes([
@@ -360,6 +419,7 @@ export async function createMongoStore(uri: string, dbName?: string): Promise<St
   await ensureIndexes(db);
   return {
     applications: new MongoApplications(db.collection('applications')),
+    visits: new MongoVisits(db.collection('visits')),
     challenges: new MongoChallenges(db.collection('challenges')),
     admins: new MongoAdmins(db.collection('admins')),
     sessions: new MongoSessions(db.collection('session_families'), db.collection('refresh_tokens')),

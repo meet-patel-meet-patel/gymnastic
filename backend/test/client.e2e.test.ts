@@ -1,10 +1,11 @@
 /** The browser SDK against the real API over real HTTP (no supertest), including cookies and retries. */
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { OssaAdminClient, OssaApiError, OssaClient } from '../client/ossa-api.js';
+import { OssaAdminClient, OssaApiError, OssaClient, type VisitInput } from '../client/ossa-api.js';
 import { cooldown, debounce, singleFlight } from '../client/debounce.js';
-import { ORIGIN, applicationBody, createStaff, harness } from './helpers.js';
+import { ORIGIN, applicationBody, createStaff, harness, visitBody } from './helpers.js';
 
 let server: Server;
 let base: string;
@@ -98,6 +99,44 @@ describe('OssaClient', () => {
     expect(calls).toBe(1);
   });
 
+  it('recovers when the first form-token fetch fails', async () => {
+    let fail = true;
+    const real = browserFetch();
+    const api = new OssaClient({
+      baseUrl: base,
+      retries: 0,
+      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        if (fail) throw new TypeError('server asleep');
+        return real(url, init);
+      }) as typeof fetch,
+    });
+    await expect(api.prepare()).rejects.toMatchObject({ code: 'network' });
+    fail = false;
+    expect((await api.submitApplication(input({ phone: undefined }))).applicationId).toBeTruthy();
+  });
+
+  it('waits out a server that is still waking up (502, then an answer)', async () => {
+    let bad = 3;
+    const real = browserFetch();
+    const api = new OssaClient({ baseUrl: base, retries: 4, fetch: (async (url: string | URL | Request, init?: RequestInit) => (bad-- > 0 ? new Response('Bad gateway', { status: 502 }) : real(url, init))) as typeof fetch });
+    await api.prepare();
+    expect(bad).toBeLessThan(0);
+  });
+
+  it('sends a visit request, and staff can read, confirm and erase it', async () => {
+    const api = new OssaClient({ baseUrl: base, fetch: browserFetch() });
+    const receipt = await api.submitVisit(visitBody(h) as unknown as VisitInput);
+    expect(receipt.reference).toMatch(/^VISIT-/);
+    const staff = await createStaff(h);
+    const admin = new OssaAdminClient({ baseUrl: base, fetch: browserFetch() });
+    await admin.signIn(staff.email, staff.password);
+    const [found] = (await admin.listVisits({ reference: receipt.reference })).items;
+    expect(found!.name).toBe('Test Visitor');
+    expect((await admin.setVisitStatus(found!.id, 'confirmed')).status).toBe('confirmed');
+    await admin.eraseVisit(found!.id);
+    expect((await admin.getVisit(found!.id)).name).toBe('[erased]');
+  });
+
   it('reports network failure in plain words', async () => {
     const api = new OssaClient({ baseUrl: 'http://127.0.0.1:1', retries: 0 });
     const err = (await api.prepare().catch((e: unknown) => e)) as OssaApiError;
@@ -148,6 +187,14 @@ describe('OssaAdminClient', () => {
     const err = (await admin.signIn(staff.email, 'wrong-password-123').catch((e: unknown) => e)) as OssaApiError;
     expect(err.status).toBe(401);
     expect(err.code).toBe('invalid_credentials');
+  });
+});
+
+/** The website is deployed from frontend/ alone, so it carries its own copy of the client. */
+describe('website copy of the client', () => {
+  it.each(['ossa-api.ts', 'debounce.ts'])('%s is identical', (file) => {
+    const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    expect(read(`../../frontend/src/lib/api/${file}`)).toBe(read(`../client/${file}`));
   });
 });
 

@@ -33,9 +33,9 @@ export const publicId = (prefix: string): string => `${prefix}_${randomToken(16)
 
 const REF_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1
 /** Short code the applicant can read back to us and compare with genuine emails: OSSA-7K4Q-X2MR. */
-export function referenceCode(): string {
+export function referenceCode(prefix = 'OSSA'): string {
   const pick = (n: number) => Array.from({ length: n }, () => REF_ALPHABET[randomInt(0, REF_ALPHABET.length)]).join('');
-  return `OSSA-${pick(4)}-${pick(4)}`;
+  return `${prefix}-${pick(4)}-${pick(4)}`;
 }
 
 export const hmac = (key: Buffer, ...parts: string[]): string => createHmac('sha256', key).update(parts.join('\u0000')).digest('base64url');
