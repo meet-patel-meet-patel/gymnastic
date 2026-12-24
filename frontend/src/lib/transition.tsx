@@ -57,9 +57,12 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
     here.current = location;
   }, [location]);
 
-  // Browser back / forward lands at the top of the new page.
+  // A page opened by its address, or by back / forward, starts at the section named after the "#", else at the top.
   useEffect(() => {
-    if (!busyRef.current) resetScroll(lenis);
+    if (busyRef.current) return;
+    const el = document.getElementById(here.current.hash.slice(1));
+    if (el) scrollToElement(lenis, el, true);
+    else resetScroll(lenis);
   }, [location.pathname, lenis]);
 
   const go = useCallback(

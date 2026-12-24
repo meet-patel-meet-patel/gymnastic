@@ -4,13 +4,13 @@ import { OssaApiError, OssaClient } from './ossa-api';
 /**
  * The backend, or null when VITE_API_URL is not set (the forms then fall back to
  * an email or a preview and say so). The API sleeps when idle and can take a
- * minute to wake, hence the extra retries.
+ * minute to wake, so requests keep trying for longer than that.
  *
  * ossa-api.ts and debounce.ts are copies of backend/client: change them there
  * and copy them here. A backend test fails if they differ.
  */
 const baseUrl = import.meta.env.VITE_API_URL?.trim();
-export const api = baseUrl ? new OssaClient({ baseUrl, retries: 6 }) : null;
+export const api = baseUrl ? new OssaClient({ baseUrl, wakeMs: 75_000 }) : null;
 
 /** Fetch the form token early. This also wakes the server while the visitor types. Failure is harmless: sending tries again. */
 export function prepareForm(): void {

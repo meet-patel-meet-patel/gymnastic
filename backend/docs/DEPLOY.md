@@ -28,9 +28,9 @@ Behind a proxy, set `TRUST_PROXY` to the number of proxies in front of the app. 
 ### Render (where the live API runs)
 - Set the four secrets in the service's Environment page before the first real request. Without them new ones are made at every start, and data saved earlier can no longer be read.
 - `CORS_ORIGINS` must be the website's exact address. If it is not, both forms say that the server cannot be reached.
-- Render adds several proxies of its own, so measure `TRUST_PROXY` as above.
+- Render adds several proxies of its own, so measure `TRUST_PROXY` as above. It was 3 in December 2026.
 - Free services cannot send on the usual mail ports (25, 465 and 587). Use a provider that also accepts mail on port 2525.
-- Free services sleep when idle and take up to a minute to wake. The website waits for it and tells the visitor.
+- Free services sleep after 15 minutes without a request and can take a minute to wake. Requests may be turned away until then, so the website keeps trying for 75 seconds (`wakeMs`) and tells the visitor.
 
 ### nginx (TLS terminated here; `TRUST_PROXY=1`)
 ```nginx

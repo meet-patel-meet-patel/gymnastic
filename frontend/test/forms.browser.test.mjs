@@ -87,7 +87,7 @@ async function open(path, options = {}) {
   const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 900 }, ...options });
   await context.addInitScript(() => sessionStorage.setItem('ossa:intro', '1')); // skip the opening sequence
   const page = await context.newPage();
-  await page.goto(siteUrl + path);
+  if (path) await page.goto(siteUrl + path);
   return page;
 }
 
@@ -104,6 +104,16 @@ const sendApplication = (page) => page.locator('form button[type=submit]').click
 async function enterCode(page, code) {
   await page.getByLabel('Six-digit code').fill(code);
   await page.getByRole('button', { name: 'Confirm' }).click();
+}
+
+const visitForm = (page) => page.getByRole('form', { name: 'Book a visit' });
+
+async function fillVisit(page, email) {
+  const form = visitForm(page);
+  await form.getByLabel('Name').fill('Test Visitor');
+  await form.getByLabel('Email').fill(email);
+  await form.locator('input[name=visit-day]:not(:disabled)').first().check({ force: true });
+  await form.getByLabel(/Morning/).check({ force: true });
 }
 
 /** Hold a request back until the returned function is called, to look at the page while it is sending. */
@@ -179,7 +189,7 @@ test('the code step names the address that was sent, not one typed while sending
 
 test('the visit confirmation shows what was sent, not what was changed while sending', async () => {
   const page = await open('/', { reducedMotion: 'reduce' });
-  const form = page.getByRole('form', { name: 'Book a visit' });
+  const form = visitForm(page);
   const days = form.locator('input[name=visit-day]:not(:disabled)');
   await form.getByLabel('Name').fill('Test Visitor');
   await form.getByLabel('Email').fill('sent@example.com');
@@ -224,11 +234,7 @@ test('"Book a tour" on the application page asks for a viewing, before and after
 
 test('sending a visit again after a failure does not save it twice', async () => {
   const page = await open('/', { reducedMotion: 'reduce' });
-  const form = page.getByRole('form', { name: 'Book a visit' });
-  await form.getByLabel('Name').fill('Test Visitor');
-  await form.getByLabel('Email').fill('retry@example.com');
-  await form.locator('input[name=visit-day]:not(:disabled)').first().check({ force: true });
-  await form.getByLabel(/Morning/).check({ force: true });
+  await fillVisit(page, 'retry@example.com');
 
   // The server saves the first request, but its answer never reaches the page.
   let saved;
@@ -237,12 +243,34 @@ test('sending a visit again after a failure does not save it twice', async () =>
     saved = await (await route.fetch()).json();
     await route.fulfill({ status: 400, headers: { 'access-control-allow-origin': siteUrl, 'access-control-allow-credentials': 'true' }, json: { error: { code: 'lost', message: 'Lost.' } } });
   });
-  const send = form.getByRole('button', { name: 'Send request' });
+  const send = visitForm(page).getByRole('button', { name: 'Send request' });
   await send.click();
   await page.getByText('Your request could not be sent.').waitFor();
   await send.click();
   await heading(page, 'Request sent.').waitFor();
   assert.ok((await page.locator('.visit-done').innerText()).includes(saved.reference), 'the same reference as the first time');
+});
+
+test('a request sent while the server sleeps waits for it, and goes through once it is up', async () => {
+  const page = await open('', { reducedMotion: 'reduce' });
+  await page.clock.install(); // so a minute passes quickly
+  // The host turns requests away until the server is up. The page only sees a failed fetch.
+  let asleep = true;
+  await page.route('**/api/v1/**', (route) => (asleep ? route.abort() : route.continue()));
+  await page.goto(siteUrl);
+  await fillVisit(page, 'patient@example.com');
+  await visitForm(page).getByRole('button', { name: 'Send request' }).click();
+
+  const seconds = async (n) => {
+    for (let i = 0; i < n; i++) await page.clock.runFor(1000);
+  };
+  await seconds(50);
+  assert.match(await visitForm(page).innerText(), /waking up/);
+  const token = page.waitForResponse('**/api/v1/forms/token');
+  asleep = false;
+  await seconds(10);
+  await token;
+  await heading(page, 'Request sent.').waitFor();
 });
 
 test('the application page is MEET throughout, and each link to the home page lands on its section', async () => {
@@ -262,4 +290,11 @@ test('a link to the home page lands on its section through the page transition t
   const page = await open('/apply');
   await page.locator('footer').getByRole('link', { name: 'Joining' }).click();
   await assertAtTop(page, '#join');
+});
+
+test('opening a link to a section, such as a shared /#visit, lands on it', async () => {
+  for (const options of [{}, { reducedMotion: 'reduce' }, PHONE]) {
+    const page = await open('/#visit', options);
+    await assertAtTop(page, '#visit');
+  }
 });
