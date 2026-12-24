@@ -1,4 +1,4 @@
-import { api, errorText, keyPerPayload } from '@/lib/api'
+import { api, errorText, onceEach } from '@/lib/api'
 import { OssaApiError, type VisitInput, type VisitInterest, type VisitTime } from '@/lib/api/ossa-api'
 import { disciplines, type TierId } from '../content/site'
 
@@ -23,11 +23,12 @@ export type VisitResult =
   | { kind: 'demo' }
   | { kind: 'failed'; message: string; fields: Record<string, string> }
 
-const keyFor = keyPerPayload()
+const once = onceEach()
 
 /** Send a visit request to the backend (POST /api/v1/visits). */
 export async function submitVisit(request: VisitRequest): Promise<VisitResult> {
-  if (!api) {
+  const client = api
+  if (!client) {
     await new Promise((resolve) => setTimeout(resolve, 900))
     return { kind: 'demo' }
   }
@@ -37,7 +38,7 @@ export async function submitVisit(request: VisitRequest): Promise<VisitResult> {
     interests: disciplines.filter((d) => request.interests.includes(d.name)).map((d) => d.id as VisitInterest),
   }
   try {
-    const { reference } = await api.submitVisit(input, { idempotencyKey: keyFor(input) })
+    const { reference } = await once(input, (idempotencyKey) => client.submitVisit(input, { idempotencyKey }))
     return { kind: 'sent', reference }
   } catch (e) {
     return { kind: 'failed', message: errorText(e), fields: e instanceof OssaApiError ? e.fields : {} }

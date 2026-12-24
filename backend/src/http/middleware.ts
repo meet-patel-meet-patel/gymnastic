@@ -29,7 +29,9 @@ export const accessLog =
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
       const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
-      ctx.log[level]({ requestId: req.id, method: req.method, path: req.originalUrl.split('?')[0], status: res.statusCode, ms: Math.round(ms), ip: req.ipHash, userId: req.auth?.userId }, 'request');
+      // How many addresses X-Forwarded-For held. For an ordinary browser that is the right value for TRUST_PROXY.
+      const hops = (req.get('x-forwarded-for') ?? '').split(',').filter(Boolean).length;
+      ctx.log[level]({ requestId: req.id, method: req.method, path: req.originalUrl.split('?')[0], status: res.statusCode, ms: Math.round(ms), ip: req.ipHash, hops, userId: req.auth?.userId }, 'request');
     });
     next();
   };

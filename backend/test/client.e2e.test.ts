@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { OssaAdminClient, OssaApiError, OssaClient, type VisitInput } from '../client/ossa-api.js';
 import { cooldown, debounce, singleFlight } from '../client/debounce.js';
-import { ORIGIN, applicationBody, createStaff, harness, visitBody } from './helpers.js';
+import { ORIGIN, applicationBody, createStaff, harness, visitBody, type HarnessOptions } from './helpers.js';
 
 let server: Server;
 let base: string;
@@ -47,7 +47,7 @@ describe('OssaClient', () => {
     const body = input({ phone: undefined });
     await api.prepare();
     const started = await api.submitApplication(body);
-    expect(started.reference).toMatch(/^OSSA-/);
+    expect(started.reference).toMatch(/^MEET-/);
     const code = h.outbox.lastCode(body.email)!;
     const done = await api.verify(started, 'email', `${code.slice(0, 3)} ${code.slice(3)}`); // spaces are tolerated
     expect(done.status).toBe('submitted');
@@ -145,6 +145,63 @@ describe('OssaClient', () => {
   });
 });
 
+/** Timing between the client and the server's own limits, so this app runs on the real clock. */
+describe('OssaClient and the hourly limit', () => {
+  const servers: Server[] = [];
+  afterAll(() => Promise.all(servers.map((x) => new Promise<void>((r) => x.close(() => r())))));
+
+  async function live(o: HarnessOptions) {
+    const app = harness(o);
+    const server = { ahead: 0 };
+    app.ctx.now = () => new Date(Date.now() + server.ahead);
+    const s = createServer(app.app);
+    servers.push(s);
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    const calls: { method: string; at: number }[] = [];
+    const real = browserFetch();
+    const client = new OssaClient({
+      baseUrl: `http://127.0.0.1:${(s.address() as AddressInfo).port}`,
+      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push({ method: init?.method ?? 'GET', at: Date.now() });
+        return real(url, init);
+      }) as typeof fetch,
+    });
+    const visit = () => client.submitVisit(visitBody(app) as unknown as VisitInput);
+    return { app, server, client, visit, calls, posts: () => calls.filter((c) => c.method === 'POST').length };
+  }
+
+  it('waits until its form token is old enough, so a quick send uses one attempt', async () => {
+    const t = await live({ env: { MIN_FORM_AGE_MS: '400' } });
+    expect((await t.visit()).reference).toMatch(/^VISIT-/);
+    expect(t.posts()).toBe(1);
+  }, 15_000);
+
+  it('replaces an expired token at once and waits after that, so the second attempt is the last', async () => {
+    const t = await live({ env: { MIN_FORM_AGE_MS: '400' } });
+    await t.client.prepare();
+    t.server.ahead = 3 * 3_600_000; // the page was left open for three hours
+    expect((await t.visit()).reference).toMatch(/^VISIT-/);
+    expect(t.calls.map((c) => c.method)).toEqual(['GET', 'POST', 'GET', 'POST']);
+    expect(t.calls[2]!.at - t.calls[1]!.at).toBeLessThan(500);
+  }, 15_000);
+
+  it('retries after a server error without running into the one-submission-per-two-seconds limit', async () => {
+    const t = await live({ limits: { policies: { submit_burst: { points: 1, duration: 2 } } } });
+    const visits = t.app.ctx.store.visits;
+    const insert = visits.insert.bind(visits);
+    let fail = true;
+    visits.insert = async (rec) => {
+      if (fail) {
+        fail = false;
+        throw new Error('database hiccup');
+      }
+      return insert(rec);
+    };
+    expect((await t.visit()).reference).toMatch(/^VISIT-/);
+    expect((await visits.list({ limit: 10 })).items).toHaveLength(1);
+  }, 20_000);
+});
+
 describe('OssaAdminClient', () => {
   it('signs in, reads applications, and silently refreshes an expired access token using the cookie', async () => {
     const staff = await createStaff(h);
@@ -233,5 +290,22 @@ describe('debounce helpers', () => {
     await new Promise((r) => setTimeout(r, 2200));
     stop();
     expect(ticks).toEqual([2, 1, 0]);
+  });
+
+  it('cooldown follows the clock, not its own ticks: phones pause timers in background tabs', () => {
+    vi.useFakeTimers();
+    try {
+      const ticks: number[] = [];
+      cooldown(60, (n) => ticks.push(n));
+      vi.setSystemTime(Date.now() + 45_000); // the tab slept: time passed, the timer did not run
+      vi.advanceTimersByTime(1000);
+      expect(ticks).toEqual([60, 14]);
+      vi.setSystemTime(Date.now() + 60_000);
+      vi.advanceTimersByTime(1000);
+      expect(ticks).toEqual([60, 14, 0]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

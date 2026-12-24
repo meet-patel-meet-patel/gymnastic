@@ -50,13 +50,24 @@ export async function runIdempotent(ctx: Ctx, req: Request, scope: string, body:
   if (begin.kind === 'in_flight') throw new AppError(409, 'request_in_progress', 'This request is already being processed.', { retryAfterSec: 1 });
   if (begin.kind === 'mismatch') throw new AppError(422, 'idempotency_key_reuse', 'That Idempotency-Key was already used with different content.');
 
+  let out: { status: number; body: unknown };
   try {
-    const out = await fn();
-    if (out.status >= 200 && out.status < 300) await ctx.store.idempotency.complete(key, out.status, JSON.stringify(out.body), ctx.now(), ttl);
-    else await ctx.store.idempotency.abort(key);
-    return { ...out, replayed: false };
+    out = await fn();
   } catch (e) {
     await ctx.store.idempotency.abort(key).catch(() => undefined);
     throw e;
   }
+  if (out.status < 200 || out.status >= 300) {
+    await ctx.store.idempotency.abort(key);
+    return { ...out, replayed: false };
+  }
+  // The work is done and saved. If only remembering the answer fails, give the answer anyway: an error
+  // here would make the client send again and save a second copy. The claim stays in place, so a repeat
+  // is told to wait rather than run again.
+  try {
+    await ctx.store.idempotency.complete(key, out.status, JSON.stringify(out.body), ctx.now(), ttl);
+  } catch (err) {
+    ctx.log.error({ err, requestId: req.id }, 'could not remember the result of a finished request');
+  }
+  return { ...out, replayed: false };
 }

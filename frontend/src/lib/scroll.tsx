@@ -41,7 +41,9 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
 
 export function scrollToElement(lenis: Lenis | null, el: HTMLElement, immediate = false): void {
   if (lenis) {
-    lenis.scrollTo(el, { duration: immediate ? 0 : 1.7, immediate, easing: (t) => 1 - Math.pow(1 - t, 4) });
+    // On a page that has only just rendered, Lenis still has the old page's height and may be paused.
+    lenis.resize();
+    lenis.scrollTo(el, { duration: immediate ? 0 : 1.7, immediate, force: immediate, easing: (t) => 1 - Math.pow(1 - t, 4) });
   } else {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: immediate || reduce ? 'auto' : 'smooth' });

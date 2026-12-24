@@ -400,6 +400,9 @@ describe('staff review of applications', () => {
     const hit = await api(h).get('/api/v1/admin/applications').query({ email: 'Amara.Okafor@Example.com' }).set(bearer(token));
     expect(hit.body.items).toHaveLength(1);
     const miss = await api(h).get('/api/v1/admin/applications').query({ email: 'nobody@example.com' }).set(bearer(token));
+    const byCode = (reference: string) => api(h).get('/api/v1/admin/applications').query({ reference }).set(bearer(token));
+    expect((await byCode(hit.body.items[0].reference)).body.items).toHaveLength(1);
+    expect((await byCode('OSSA-ABCD-EFGH')).status).toBe(200); // codes given out before the club was renamed
     expect(miss.body.items).toHaveLength(0);
   });
 

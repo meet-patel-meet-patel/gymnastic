@@ -8,7 +8,7 @@ describe('application flow', () => {
     const res = await apply(h, body);
     expect(res.status).toBe(202);
     expect(res.body).toMatchObject({ verify: { email: true, phone: true }, expiresInSec: 600, resendAfterSec: 60 });
-    expect(res.body.reference).toMatch(/^OSSA-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(res.body.reference).toMatch(/^MEET-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     expect(h.outbox.mail).toHaveLength(1);
     expect(h.outbox.sms).toHaveLength(1);
     expect(h.outbox.mail[0]!.to).toBe((body.email as string).toLowerCase());
@@ -406,6 +406,21 @@ describe('application flow', () => {
       h.clock.now += 3 * 3_600_000;
       const old = await apply(h, applicationBody(), { token: t });
       expect(old.body.error.code).toBe('form_expired');
+    });
+
+    it('does not count a form that was sent too soon, or with an expired token, against the hourly limit', async () => {
+      const h = harness({ env: { MIN_FORM_AGE_MS: '2500' }, limits: { policies: { submit_ip: { points: 1, duration: 3600 } } } });
+      const token = await formToken(h);
+      const body = applicationBody();
+      expect((await apply(h, body, { token })).body.error.code).toBe('too_fast');
+      h.clock.now += 3 * 3_600_000;
+      expect((await apply(h, body, { token })).body.error.code).toBe('form_expired');
+      const fresh = await formToken(h);
+      h.clock.now += 3000;
+      expect((await apply(h, body, { token: fresh })).status).toBe(202);
+      const next = await formToken(h);
+      h.clock.now += 3000;
+      expect((await apply(h, applicationBody(), { token: next })).status).toBe(429);
     });
 
     it('a form token is good for one successful submission', async () => {

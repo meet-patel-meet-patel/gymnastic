@@ -7,7 +7,8 @@
  *   await api.verify(started, 'email', code);
  *
  * What it does for you:
- *  - fetches a one-use form token and refreshes it if it expired
+ *  - fetches a one-use form token, refreshes it if it expired, and waits until
+ *    the server will accept it, so one send costs one of the visitor's attempts
  *  - sends one Idempotency-Key per logical submission and reuses it on retry,
  *    so a flaky network or a double click can never create two applications
  *  - retries network errors and 5xx (not 4xx) with backoff, honours Retry-After
@@ -108,6 +109,14 @@ export interface OssaClientOptions {
 }
 
 const backoff = (attempt: number): number => Math.min(8000, 400 * 2 ** attempt);
+/** The server takes one submission per client every two seconds, and counts the ones that failed. */
+const BETWEEN_POSTS_MS = 2100;
+
+interface FormTicket {
+  token: string;
+  /** When the server will accept it (it refuses a form sent moments after it was opened). */
+  readyAt: number;
+}
 
 interface ErrorBody {
   error?: { code?: string; message?: string; details?: { fields?: Record<string, string> }; requestId?: string };
@@ -117,7 +126,7 @@ export class OssaClient {
   private readonly base: string;
   private readonly f: typeof fetch;
   private readonly retries: number;
-  private formToken?: Promise<string>;
+  private formTicket?: Promise<FormTicket>;
 
   constructor(o: OssaClientOptions) {
     this.base = o.baseUrl.replace(/\/+$/, '');
@@ -127,23 +136,23 @@ export class OssaClient {
 
   /** Call when the form opens so the token is ready (and old enough) by the time the person finishes typing. */
   prepare(): Promise<void> {
-    return this.token().then(() => undefined);
+    return this.ticket().then(() => undefined);
   }
 
   /** The current ticket, fetched once and shared. A failed fetch is forgotten, so the next call tries again. */
-  private token(): Promise<string> {
-    if (this.formToken) return this.formToken;
-    const pending = this.fetchToken();
-    this.formToken = pending;
+  private ticket(): Promise<FormTicket> {
+    if (this.formTicket) return this.formTicket;
+    const pending = this.fetchTicket();
+    this.formTicket = pending;
     pending.catch(() => {
-      if (this.formToken === pending) this.formToken = undefined;
+      if (this.formTicket === pending) this.formTicket = undefined;
     });
     return pending;
   }
 
-  private async fetchToken(): Promise<string> {
-    const res = await this.request<{ token: string }>('GET', '/api/v1/forms/token');
-    return res.token;
+  private async fetchTicket(): Promise<FormTicket> {
+    const res = await this.request<{ token: string; minAgeMs?: number }>('GET', '/api/v1/forms/token');
+    return { token: res.token, readyAt: Date.now() + (res.minAgeMs ?? 0) };
   }
 
   submitApplication(input: ApplicationInput, o: { signal?: AbortSignal; idempotencyKey?: string } = {}): Promise<StartedApplication> {
@@ -160,19 +169,22 @@ export class OssaClient {
     const key = o.idempotencyKey ?? globalThis.crypto.randomUUID();
     let refreshedToken = false;
     let waits = 0;
+    let notBefore = 0;
     for (;;) {
-      const token = await this.token();
+      const { token, readyAt } = await this.ticket();
+      const early = Math.max(readyAt, notBefore) - Date.now();
+      if (early > 0) await sleep(early, o.signal);
       try {
-        const accepted = await this.request<T>('POST', path, { body: input, headers: { 'X-Form-Token': token, 'Idempotency-Key': key }, signal: o.signal });
-        this.formToken = undefined; // spent: the next submission needs its own
+        const accepted = await this.request<T>('POST', path, { body: input, headers: { 'X-Form-Token': token, 'Idempotency-Key': key }, signal: o.signal, minRetryMs: BETWEEN_POSTS_MS });
+        this.formTicket = undefined; // spent: the next submission needs its own
         return accepted;
       } catch (e) {
         if (!(e instanceof OssaApiError)) throw e;
-        // The ticket is single-use and time-limited. Fetch a fresh one and try once more with the same key.
+        // The ticket is single-use and time-limited. Fetch a fresh one now, so it ages while we wait, and try once more with the same key.
         if (['form_expired', 'form_invalid', 'form_used'].includes(e.code) && !refreshedToken) {
           refreshedToken = true;
-          this.formToken = undefined;
-          await sleep(2100, o.signal); // the server takes one submission per client every two seconds
+          this.formTicket = undefined;
+          notBefore = Date.now() + BETWEEN_POSTS_MS;
           continue;
         }
         // The form was sent a moment too quickly after it opened.
@@ -204,8 +216,9 @@ export class OssaClient {
 
   /* ---------------------------------------------------------------- plumbing */
 
-  protected async request<T>(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; retry?: boolean; credentials?: 'omit' | 'same-origin' | 'include' } = {}): Promise<T> {
+  protected async request<T>(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; retry?: boolean; minRetryMs?: number; credentials?: 'omit' | 'same-origin' | 'include' } = {}): Promise<T> {
     const max = o.retry === false ? 0 : this.retries;
+    const pause = (attempt: number) => sleep(Math.max(o.minRetryMs ?? 0, backoff(attempt)), o.signal);
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -218,7 +231,7 @@ export class OssaClient {
         });
       } catch (e) {
         if (o.signal?.aborted || attempt >= max) throw new OssaApiError(0, 'network', 'We could not reach the server. Check your connection and try again.');
-        await sleep(backoff(attempt), o.signal);
+        await pause(attempt);
         continue;
       }
       if (res.ok) return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
@@ -228,7 +241,7 @@ export class OssaClient {
       const err = new OssaApiError(res.status, body.error?.code ?? 'error', body.error?.message ?? 'Something went wrong. Please try again.', body.error?.details?.fields ?? {}, retryAfter, body.error?.requestId);
       // A plain 500 is a fault that waiting will not cure; 502 to 504 usually mean the server is still starting.
       if (res.status >= 500 && attempt < (res.status === 500 ? Math.min(max, 2) : max)) {
-        await sleep(backoff(attempt), o.signal);
+        await pause(attempt);
         continue;
       }
       throw err;

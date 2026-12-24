@@ -61,7 +61,7 @@ cooldown(started.resendAfterSec, (left) => resendButton.disabled = left > 0);
 resendButton.onclick = () => api.resend(started, 'email');
 ```
 
-Show the **reference code** (`OSSA-…`) on the thank-you screen; the emails quote the same code, which helps people tell our messages from imitations.
+Show the **reference code** (`MEET-…`) on the thank-you screen; the emails quote the same code, which helps people tell our messages from imitations.
 
 ## Do not
 - Do **not** show "this email is already registered". The API deliberately answers the same way; the person is told by email instead. A message like "If these details are new, we've sent a code to your email" is accurate in both cases.

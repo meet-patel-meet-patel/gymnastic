@@ -18,19 +18,23 @@ export function prepareForm(): void {
 }
 
 /**
- * One idempotency key per set of answers. Pressing send again after a failure
- * reuses the key, so a request the server did receive is never saved twice.
+ * Send with one idempotency key per set of answers. Pressing send again after a
+ * failure reuses the key, so a request the server did receive is never saved
+ * twice. Once a request has gone through, its key is spent: sending the same
+ * answers again is a new request.
  */
-export function keyPerPayload(): (payload: unknown) => string {
+export function onceEach(): <P, T>(payload: P, send: (key: string) => Promise<T>) => Promise<T> {
   let last: string | undefined;
   let key = '';
-  return (payload) => {
+  return async (payload, send) => {
     const now = JSON.stringify(payload);
     if (now !== last) {
       last = now;
       key = crypto.randomUUID();
     }
-    return key;
+    const result = await send(key);
+    if (last === now) last = undefined;
+    return result;
   };
 }
 

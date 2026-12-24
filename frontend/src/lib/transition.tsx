@@ -28,6 +28,16 @@ export function useTransition(): TransitionApi {
 const STRIPS = 5;
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
+/** The section, as soon as the page it is on has rendered; null if that takes over three seconds. */
+async function section(id: string): Promise<HTMLElement | null> {
+  const end = performance.now() + 3000;
+  for (;;) {
+    const el = document.getElementById(id);
+    if (el || performance.now() > end) return el;
+    await new Promise(requestAnimationFrame);
+  }
+}
+
 /**
  * Page transitions: five vertical shutters close over the page, the route
  * changes beneath them, and they open from the top. Skipped entirely under
@@ -41,37 +51,33 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
   const [scope, animate] = useAnimate<HTMLDivElement>();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const pathRef = useRef(location.pathname);
+  const here = useRef(location);
 
   useEffect(() => {
-    pathRef.current = location.pathname;
-  }, [location.pathname]);
+    here.current = location;
+  }, [location]);
 
   // Browser back / forward lands at the top of the new page.
   useEffect(() => {
     if (!busyRef.current) resetScroll(lenis);
   }, [location.pathname, lenis]);
 
-  const jumpToSection = useCallback(
-    (id: string, immediate: boolean) => {
-      const el = document.getElementById(id);
-      if (el) scrollToElement(lenis, el, immediate);
-    },
-    [lenis],
-  );
-
   const go = useCallback(
     async (to: string, options?: GoOptions) => {
       if (busyRef.current) return;
-      const path = to.split('?')[0] ?? to;
-      if (path === pathRef.current && !options?.section) {
+      if (to === here.current.pathname + here.current.search && !options?.section) {
         resetScroll(lenis);
         return;
       }
+      const arrive = async () => {
+        const el = options?.section ? await section(options.section) : null;
+        if (el) scrollToElement(lenis, el, true);
+        else resetScroll(lenis);
+      };
       if (reduce) {
         navigate(to);
-        window.setTimeout(() => (options?.section ? jumpToSection(options.section, true) : resetScroll(lenis)), 30);
-        return;
+        await wait(30);
+        return arrive();
       }
       busyRef.current = true;
       setBusy(true);
@@ -83,8 +89,7 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
       ]);
       navigate(to);
       await wait(120);
-      if (options?.section) jumpToSection(options.section, true);
-      else resetScroll(lenis);
+      await arrive();
       await wait(380);
       await animate('[data-strip]', { transformOrigin: 'top' }, { duration: 0 });
       await Promise.all([
@@ -95,15 +100,16 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
       busyRef.current = false;
       setBusy(false);
     },
-    [animate, jumpToSection, lenis, navigate, reduce],
+    [animate, lenis, navigate, reduce],
   );
 
   const toSection = useCallback(
     (id: string) => {
-      if (pathRef.current === '/') jumpToSection(id, false);
-      else void go('/', { section: id });
+      if (here.current.pathname !== '/') return void go('/', { section: id });
+      const el = document.getElementById(id);
+      if (el) scrollToElement(lenis, el);
     },
-    [go, jumpToSection],
+    [go, lenis],
   );
 
   const api = useMemo<TransitionApi>(() => ({ go, toSection, busy }), [go, toSection, busy]);

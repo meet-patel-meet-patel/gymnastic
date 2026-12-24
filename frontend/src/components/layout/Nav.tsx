@@ -56,7 +56,7 @@ export function Nav({ menuOpen, onToggleMenu }: NavProps) {
           <span className="label">{menuOpen ? 'Close' : 'Index'}</span>
         </button>
 
-        <TLink to="/" aria-label="OSSA — home" className="justify-self-center" onNavigate={menuOpen ? onToggleMenu : undefined}>
+        <TLink to="/" aria-label="MEET, home" className="justify-self-center" onNavigate={menuOpen ? onToggleMenu : undefined}>
           <Logo className="[&>svg]:hidden sm:[&>svg]:block" />
         </TLink>
 

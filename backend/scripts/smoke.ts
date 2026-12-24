@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     ran++;
     if (env.MAIL_DRIVER !== 'smtp') console.warn('MAIL_DRIVER is not "smtp": this only prints to the console.');
     const mailer = env.MAIL_DRIVER === 'smtp' ? new SmtpMailer(env, log) : new ConsoleMailer();
-    await mailer.send(email, otpEmail({ site: env.SITE_NAME, firstName: 'Test', code: '123456', reference: 'OSSA-TEST-0000', minutes: 10 }));
+    await mailer.send(email, otpEmail({ site: env.SITE_NAME, firstName: 'Test', code: '123456', reference: 'MEET-TEST-0000', minutes: 10 }));
     console.log(`email: sent to ${email}. Check it arrives in the inbox (not spam) and that your mail client shows it as authenticated (SPF/DKIM/DMARC pass).`);
   }
 

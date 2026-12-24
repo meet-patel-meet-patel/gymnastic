@@ -11,15 +11,22 @@ import { runIdempotent } from '../idempotency.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 
-/** Is this a person who opened the form? Checks the ticket (once only) and the CAPTCHA. */
-async function admitForm(ctx: Ctx, req: Request, captchaToken: string | undefined): Promise<void> {
+/**
+ * Is the ticket genuine and the right age? Checked before anything is counted
+ * against the hourly limit: a page that was a moment early, or left open too
+ * long, should not cost the visitor one of their attempts. Returns its nonce.
+ */
+function checkTicket(ctx: Ctx, req: Request): string {
   const ticket = checkFormToken(ctx.keys, req.get('x-form-token'), ctx.now(), { minAgeMs: ctx.env.MIN_FORM_AGE_MS, maxAgeMs: ctx.env.FORM_TOKEN_MAX_AGE_MS });
-  if (!ticket.ok) {
-    if (ticket.reason === 'too_fast') throw new AppError(429, 'too_fast', 'Please take a moment to check your details, then send again.', { retryAfterSec: 3 });
-    throw new AppError(400, ticket.reason === 'expired' ? 'form_expired' : 'form_invalid', 'This form needs refreshing. Reload the page and try again.');
-  }
+  if (ticket.ok) return ticket.nonce;
+  if (ticket.reason === 'too_fast') throw new AppError(429, 'too_fast', 'Please take a moment to check your details, then send again.', { retryAfterSec: 3 });
+  throw new AppError(400, ticket.reason === 'expired' ? 'form_expired' : 'form_invalid', 'This form needs refreshing. Reload the page and try again.');
+}
+
+/** Is this a person who opened the form? Spends the ticket (once only) and checks the CAPTCHA. */
+async function admitForm(ctx: Ctx, req: Request, nonce: string, captchaToken: string | undefined): Promise<void> {
   // A ticket is good for one successful submission.
-  const fresh = await ctx.store.idempotency.claim(`ft:${sha256(ticket.nonce)}`, ctx.now(), ctx.env.FORM_TOKEN_MAX_AGE_MS);
+  const fresh = await ctx.store.idempotency.claim(`ft:${sha256(nonce)}`, ctx.now(), ctx.env.FORM_TOKEN_MAX_AGE_MS);
   if (!fresh) throw new AppError(400, 'form_used', 'This form was already sent. Reload the page to send another.');
 
   if (!(await ctx.verifyCaptcha(captchaToken, req.ip ?? ''))) throw new AppError(400, 'captcha_failed', 'We could not confirm you are a person. Please try again.');
@@ -55,9 +62,9 @@ export function publicRoutes(ctx: Ctx, applications: ApplicationService, visits:
 
       const outcome = await runIdempotent(ctx, req, 'apply', req.body ?? {}, async () => {
         await ctx.limits.consume('submit_burst', req.ipHash); // debounce: one fresh submission per 2 s per client
+        const nonce = checkTicket(ctx, req);
         await ctx.limits.consume('submit_ip', req.ipHash);
-
-        await admitForm(ctx, req, input.captchaToken);
+        await admitForm(ctx, req, nonce, input.captchaToken);
 
         const body = await applications.submit(input, { ip: req.ip ?? '', ipHash: req.ipHash, uaHash: req.uaHash });
         return { status: 202, body };
@@ -104,8 +111,9 @@ export function publicRoutes(ctx: Ctx, applications: ApplicationService, visits:
       }
       const outcome = await runIdempotent(ctx, req, 'visit', req.body ?? {}, async () => {
         await ctx.limits.consume('submit_burst', req.ipHash);
+        const nonce = checkTicket(ctx, req);
         await ctx.limits.consume('visit_ip', req.ipHash);
-        await admitForm(ctx, req, input.captchaToken);
+        await admitForm(ctx, req, nonce, input.captchaToken);
         const body = await visits.submit(input, { ip: req.ip ?? '', ipHash: req.ipHash, uaHash: req.uaHash });
         return { status: 202, body };
       });

@@ -1,4 +1,4 @@
-# OSSA API reference
+# MEET API reference
 
 Base path `/api/v1`. JSON in, JSON out. Every response carries `X-Request-Id`; every error has this shape:
 
@@ -13,7 +13,7 @@ Browsers must call from an origin listed in `CORS_ORIGINS`. Writes from any othe
 ## Public (the website form)
 
 ### `GET /forms/token`
-Returns `{ "token": "…", "minAgeMs": 2500 }`. Fetch when the form opens. The token is signed, single-use, must be older than `minAgeMs` and younger than 2 hours.
+Returns `{ "token": "…", "minAgeMs": 2500 }`. Fetch when the form opens. The token is signed, single-use, must be older than `minAgeMs` and younger than 2 hours. A submission refused because its token is too new, too old or malformed does not count towards the hourly limit.
 
 ### `POST /applications`
 Headers: `X-Form-Token` (required), `Idempotency-Key` (recommended: 16 to 128 chars of `A-Z a-z 0-9 _ -`; reuse it when retrying).
@@ -37,7 +37,7 @@ Unknown fields are rejected (`422`).
 
 **`202`** (always the same shape, whether or not the details were new):
 ```json
-{ "applicationId": "app_…", "reference": "OSSA-7K4Q-X2MR", "verificationToken": "…",
+{ "applicationId": "app_…", "reference": "MEET-7K4Q-X2MR", "verificationToken": "…",
   "verify": { "email": true, "phone": true }, "expiresInSec": 600, "resendAfterSec": 60 }
 ```
 Codes are now on their way to the email (and phone if `verify.phone`). Keep `applicationId` and `verificationToken` in memory for the next steps.
@@ -48,7 +48,7 @@ Errors: `422 validation_failed` (per-field messages), `400 form_invalid | form_e
 ```json
 { "channel": "email", "code": "042917", "verificationToken": "…" }
 ```
-`200`: `{ "status": "pending_verification" | "submitted", "verified": { "email": true, "phone": false }, "remaining": ["phone"], "reference": "OSSA-…" }`. When `status` is `submitted`, the application has reached staff.
+`200`: `{ "status": "pending_verification" | "submitted", "verified": { "email": true, "phone": false }, "remaining": ["phone"], "reference": "MEET-…" }`. When `status` is `submitted`, the application has reached staff.
 
 Errors: `400 invalid_code` (wrong code, wrong id/token, or not applicable: deliberately indistinguishable), `400 code_expired`, `429 too_many_attempts` (5 wrong guesses kill the code; ask for a new one), `429 rate_limited`, `422` (code is not six digits).
 
@@ -96,13 +96,13 @@ Errors: `401 invalid_credentials` (same for unknown, wrong, disabled and locked)
 ## Staff (needs a `full` session; roles `admin` and `reviewer` unless noted)
 
 ### `GET /admin/applications`
-Query (all optional, unknown parameters are rejected): `status`, `kind` (`application|viewing`), `email` (exact, normalised), `reference` (`OSSA-XXXX-XXXX`), `limit` (1 to 100, default 25), `cursor`.
+Query (all optional, unknown parameters are rejected): `status`, `kind` (`application|viewing`), `email` (exact, normalised), `reference` (`MEET-XXXX-XXXX`; codes given out before the club was renamed start with `OSSA-`), `limit` (1 to 100, default 25), `cursor`.
 `{ "items": [AdminApplication], "nextCursor": "…" }`, newest first.
 
 ### `GET /admin/applications/:id`
 One `AdminApplication`:
 ```json
-{ "id": "app_…", "reference": "OSSA-…", "kind": "application", "status": "submitted",
+{ "id": "app_…", "reference": "MEET-…", "kind": "application", "status": "submitted",
   "name": "…", "email": "…", "phone": "+44…", "message": "links appear as evil[.]example", "notes": "…",
   "tier": "residence", "programmes": ["robur"], "experience": "steady",
   "flags": ["contains_link", "possible_duplicate_name"], "possibleDuplicates": ["app_…"],

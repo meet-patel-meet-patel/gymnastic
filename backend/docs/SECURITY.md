@@ -1,4 +1,4 @@
-# OSSA API: security model
+# MEET API: security model
 
 What the service defends against, how, where in the code, and, just as important, what it does **not** cover. Read the last two sections before going live.
 
@@ -84,7 +84,7 @@ What the service defends against, how, where in the code, and, just as important
 |---|---|---|
 | Every request | client | 600 / 10 min |
 | Form tokens | client | 30 / 10 min |
-| Submissions | client | 5 / hour |
+| Submissions (not those refused for a too new, too old or malformed form token) | client | 5 / hour |
 | **Debounce** (fresh submissions) | client | 1 / 2 s |
 | Submissions about one person | email or phone | 3 / day |
 | Codes sent to one mailbox / one number | email / phone | 5 / day, 3 / day |
@@ -115,11 +115,11 @@ HSTS (production), `Secure` cookies, SMTP requires TLS ≥ 1.2, request body lim
 
 ## 3. How the controls are verified
 
-`npm test` runs 283 automated tests (288 with Redis available) (unit, API end-to-end with supertest, and the browser SDK over real HTTP). They include the attack cases above: operator injection, prototype pollution, forged and `alg:none` tokens, token reuse, CSRF, CORS, code brute-force and concurrency, duplicate races, enumeration probes, XSS in mail, header injection, mixed-script names, rate-limit and throttle behaviour, replay, key tampering and AAD binding. A shared **store contract suite** runs against the in-memory store and, when you set `MONGO_URI`, against MongoDB. Redis behaviour is tested when `REDIS_TEST_URL` is set.
+`npm test` runs more than 300 automated tests (unit, API end-to-end with supertest, and the browser SDK over real HTTP). They include the attack cases above: operator injection, prototype pollution, forged and `alg:none` tokens, token reuse, CSRF, CORS, code brute-force and concurrency, duplicate races, enumeration probes, XSS in mail, header injection, mixed-script names, rate-limit and throttle behaviour, replay, key tampering and AAD binding. A shared **store contract suite** runs against the in-memory store and, when you set `MONGO_URI`, against MongoDB. Redis behaviour is tested when `REDIS_TEST_URL` is set.
 
 ## 4. What this does NOT cover (read this)
 
-- **The MongoDB adapter has not been run against a live MongoDB.** The build environment had no MongoDB server. It is type-checked, and the identical behavioural contract passes on the in-memory store; run `MONGO_URI=mongodb://… npm run test:mongo` against a disposable database **before launch**. Treat the first run as part of acceptance.
+- **The MongoDB adapter has been tested against a throwaway MongoDB 8.3, not against MongoDB Atlas.** All 72 contract tests passed on 24 December 2026. After changing anything in `src/store/`, run `MONGO_URI=mongodb://… npm run test:mongo` against a disposable database again.
 - **Twilio SMS, SMTP delivery and the live CAPTCHA endpoints have not been called**, only exercised through test doubles. Do the smoke tests in `docs/DEPLOY.md`.
 - **Email authentication (SPF/DKIM/DMARC), TLS certificates, DNS and the reverse proxy are your deployment's job.** Nothing in code can make a spoofable domain safe.
 - **Network-layer DoS** (volumetric floods) needs a CDN or WAF in front. The app limits per client; it cannot absorb a botnet.
