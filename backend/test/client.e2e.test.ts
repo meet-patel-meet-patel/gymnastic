@@ -203,7 +203,7 @@ describe('OssaClient and the hourly limit', () => {
 });
 
 /**
- * Render's free plan turns requests away until a sleeping service is up. Its
+ * Render's free plan may turn requests away while a sleeping service wakes. Its
  * answer has no CORS headers, so the page only sees a failed fetch.
  */
 describe('OssaClient and a host that sleeps when idle', () => {
