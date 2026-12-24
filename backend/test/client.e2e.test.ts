@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { OssaAdminClient, OssaApiError, OssaClient, type VisitInput } from '../client/ossa-api.js';
 import { cooldown, debounce, singleFlight } from '../client/debounce.js';
 import { ORIGIN, applicationBody, createStaff, harness, visitBody, type HarnessOptions } from './helpers.js';
@@ -200,6 +200,57 @@ describe('OssaClient and the hourly limit', () => {
     expect((await t.visit()).reference).toMatch(/^VISIT-/);
     expect((await visits.list({ limit: 10 })).items).toHaveLength(1);
   }, 20_000);
+});
+
+/**
+ * Render's free plan may turn requests away while a sleeping service wakes. Its
+ * answer has no CORS headers, so the page only sees a failed fetch.
+ */
+describe('OssaClient and a host that sleeps when idle', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function asleepFor(ms: number) {
+    vi.useFakeTimers();
+    const start = Date.now();
+    const tries: number[] = [];
+    const client = new OssaClient({
+      baseUrl: 'https://api.example',
+      wakeMs: 75_000,
+      fetch: (async () => {
+        const at = Date.now() - start;
+        tries.push(at);
+        if (at < ms) throw new TypeError('Failed to fetch');
+        return Response.json({ token: 'a-token' });
+      }) as typeof fetch,
+    });
+    const outcome = client.prepare().then(() => 'ready', (e: OssaApiError) => e.code);
+    return { tries, outcome };
+  }
+
+  it('keeps trying through a wake-up of a minute, without flooding it', async () => {
+    const { tries, outcome } = asleepFor(60_000);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(await outcome).toBe('ready');
+    expect(tries.length).toBeLessThan(15);
+  });
+
+  it('gives up once that time has passed', async () => {
+    const { tries, outcome } = asleepFor(Infinity);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(await outcome).toBe('network');
+    expect(tries.at(-1)).toBeGreaterThanOrEqual(75_000);
+  });
+
+  it('does not keep a visitor waiting whose own connection is down', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const { tries, outcome } = asleepFor(Infinity);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(await outcome).toBe('network');
+    expect(tries.at(-1)).toBeLessThan(5000);
+  });
 });
 
 describe('OssaAdminClient', () => {

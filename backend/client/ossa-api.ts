@@ -104,13 +104,17 @@ export class OssaApiError extends Error {
 export interface OssaClientOptions {
   baseUrl: string;
   fetch?: typeof fetch;
-  /** Extra attempts after a network error or 5xx, waiting 0.4 s, 0.8 s, 1.6 s … up to 8 s between them. Default 2. Raise it for a host that sleeps when idle. */
+  /** Extra attempts after a network error or 5xx, waiting 0.4 s, 0.8 s, 1.6 s … up to 8 s between them. Default 2. */
   retries?: number;
+  /** For a host that sleeps when idle and turns requests away until it is up: keep trying for this long, however many attempts it takes. Default 0. */
+  wakeMs?: number;
 }
 
 const backoff = (attempt: number): number => Math.min(8000, 400 * 2 ** attempt);
 /** The server takes one submission per client every two seconds, and counts the ones that failed. */
 const BETWEEN_POSTS_MS = 2100;
+/** True only when the browser knows that it has no connection. */
+const offline = (): boolean => (globalThis.navigator as { onLine?: boolean } | undefined)?.onLine === false;
 
 interface FormTicket {
   token: string;
@@ -126,12 +130,14 @@ export class OssaClient {
   private readonly base: string;
   private readonly f: typeof fetch;
   private readonly retries: number;
+  private readonly wakeMs: number;
   private formTicket?: Promise<FormTicket>;
 
   constructor(o: OssaClientOptions) {
     this.base = o.baseUrl.replace(/\/+$/, '');
     this.f = o.fetch ?? ((...a) => fetch(...a));
     this.retries = o.retries ?? 2;
+    this.wakeMs = o.wakeMs ?? 0;
   }
 
   /** Call when the form opens so the token is ready (and old enough) by the time the person finishes typing. */
@@ -218,6 +224,9 @@ export class OssaClient {
 
   protected async request<T>(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; retry?: boolean; minRetryMs?: number; credentials?: 'omit' | 'same-origin' | 'include' } = {}): Promise<T> {
     const max = o.retry === false ? 0 : this.retries;
+    const wakeBy = o.retry === false ? 0 : Date.now() + this.wakeMs;
+    // Waiting for the host makes no sense when the visitor's own connection is down.
+    const tryAgain = (attempt: number) => attempt < max || (Date.now() < wakeBy && !offline());
     const pause = (attempt: number) => sleep(Math.max(o.minRetryMs ?? 0, backoff(attempt)), o.signal);
     for (let attempt = 0; ; attempt++) {
       let res: Response;
@@ -230,7 +239,7 @@ export class OssaClient {
           credentials: o.credentials ?? 'omit',
         });
       } catch (e) {
-        if (o.signal?.aborted || attempt >= max) throw new OssaApiError(0, 'network', 'We could not reach the server. Check your connection and try again.');
+        if (o.signal?.aborted || !tryAgain(attempt)) throw new OssaApiError(0, 'network', 'We could not reach the server. Check your connection and try again.');
         await pause(attempt);
         continue;
       }
@@ -240,7 +249,7 @@ export class OssaClient {
       const body = (await res.json().catch(() => ({}))) as ErrorBody;
       const err = new OssaApiError(res.status, body.error?.code ?? 'error', body.error?.message ?? 'Something went wrong. Please try again.', body.error?.details?.fields ?? {}, retryAfter, body.error?.requestId);
       // A plain 500 is a fault that waiting will not cure; 502 to 504 usually mean the server is still starting.
-      if (res.status >= 500 && attempt < (res.status === 500 ? Math.min(max, 2) : max)) {
+      if (res.status === 500 ? attempt < Math.min(max, 2) : res.status > 500 && tryAgain(attempt)) {
         await pause(attempt);
         continue;
       }
