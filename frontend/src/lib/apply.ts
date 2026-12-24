@@ -1,5 +1,5 @@
 import { site } from '@/content/site';
-import { api, errorText, keyPerPayload } from '@/lib/api';
+import { api, errorText, onceEach } from '@/lib/api';
 import { OssaApiError, type ApplicationInput, type StartedApplication } from '@/lib/api/ossa-api';
 import { tiers, type TierId } from '@/content/membership';
 import { programmes, type ProgrammeId } from '@/content/programmes';
@@ -66,7 +66,7 @@ export type SubmitResult =
   | { kind: 'prepared'; mailto: string; subject: string; body: string }
   | { kind: 'error'; message: string; fields: FieldErrors };
 
-const keyFor = keyPerPayload();
+const once = onceEach();
 
 /**
  * Submit an application. The backend answers with a ticket for the code step;
@@ -74,7 +74,8 @@ const keyFor = keyPerPayload();
  * configured backend it is prepared as an email and the visitor is told so.
  */
 export async function submitApplication(d: ApplicationData): Promise<SubmitResult> {
-  if (!api) {
+  const client = api;
+  if (!client) {
     const { subject, body } = compose(d);
     const mailto = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     return { kind: 'prepared', mailto, subject, body };
@@ -86,7 +87,7 @@ export async function submitApplication(d: ApplicationData): Promise<SubmitResul
     consent: true, // validate() has checked the box
   };
   try {
-    return { kind: 'started', started: await api.submitApplication(input, { idempotencyKey: keyFor(input) }) };
+    return { kind: 'started', started: await once(input, (idempotencyKey) => client.submitApplication(input, { idempotencyKey })) };
   } catch (e) {
     const fields: FieldErrors = {};
     if (e instanceof OssaApiError) for (const [k, v] of Object.entries(e.fields)) if (k in d) fields[k as keyof ApplicationData] = v;

@@ -32,8 +32,8 @@ export const randomDigits = (n = 6): string => randomInt(0, 10 ** n).toString().
 export const publicId = (prefix: string): string => `${prefix}_${randomToken(16)}`;
 
 const REF_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1
-/** Short code the applicant can read back to us and compare with genuine emails: OSSA-7K4Q-X2MR. */
-export function referenceCode(prefix = 'OSSA'): string {
+/** Short code the applicant can read back to us and compare with genuine emails: MEET-7K4Q-X2MR. */
+export function referenceCode(prefix = 'MEET'): string {
   const pick = (n: number) => Array.from({ length: n }, () => REF_ALPHABET[randomInt(0, REF_ALPHABET.length)]).join('');
   return `${prefix}-${pick(4)}-${pick(4)}`;
 }

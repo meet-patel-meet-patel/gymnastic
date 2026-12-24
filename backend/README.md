@@ -1,6 +1,6 @@
-# OSSA API
+# MEET API
 
-The backend for the OSSA website: membership applications and viewing requests, with verification of email, phone and name, duplicate protection, bot and abuse defences, and a staff review area behind two-step sign-in.
+The backend for the MEET website: membership applications and viewing requests, with verification of email, phone and name, duplicate protection, bot and abuse defences, and a staff review area behind two-step sign-in.
 
 TypeScript · Node 22 · Express 5 · MongoDB · Redis · zod · Argon2id · JWT (jose)
 
@@ -29,7 +29,7 @@ npm run dev                   # http://localhost:8080
 In development, throwaway secrets are generated each start and one-time codes are printed in the terminal. Nothing is persisted. Create a staff account by running the API against MongoDB (`DATA_STORE=mongo`, see `docs/DEPLOY.md`) and `npm run create-admin`.
 
 ```bash
-npm test                      # 283 tests, no services needed (5 more run with REDIS_TEST_URL)
+npm test                      # no services needed (5 more tests run with REDIS_TEST_URL)
 npm run typecheck
 npm run build                 # → dist/
 npm run gen-secrets           # four production secrets
@@ -51,7 +51,7 @@ Full detail: [`docs/SECURITY.md`](docs/SECURITY.md) (controls and **limitations*
 
 ## Before you go live
 1. Read **“What this does NOT cover”** in `docs/SECURITY.md`.
-2. Run the store contract suite against your MongoDB (`npm run test:mongo`) and the live smoke tests (`npm run smoke`). These were not possible in the build environment.
+2. Run the live smoke tests (`npm run smoke`) once email is set up. The store contract suite (`npm run test:mongo`) has passed on a throwaway MongoDB; run it again after changing `src/store/`.
 3. Set up SPF, DKIM and DMARC for your sending domain.
 4. Wire the website to the API with the SDK in `client/`.
 5. Have it reviewed independently before handling real personal data.

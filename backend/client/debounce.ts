@@ -41,16 +41,19 @@ export function singleFlight<A extends unknown[], R>(fn: (...args: A) => Promise
 
 /**
  * A countdown for "Resend code in 42s". Calls `onTick` every second with the
- * seconds left (0 when ready) and returns a function that stops it.
+ * seconds left (0 when ready) and returns a function that stops it. It counts to
+ * a fixed moment, because phones pause timers while the tab is in the background.
  */
 export function cooldown(seconds: number, onTick: (left: number) => void): () => void {
-  let left = Math.max(0, Math.ceil(seconds));
-  onTick(left);
-  if (left === 0) return () => undefined;
+  const end = Date.now() + Math.max(0, seconds) * 1000;
+  // A tick may come a few milliseconds early: without the 0.05 it would show the same second twice.
+  const left = () => Math.max(0, Math.ceil((end - Date.now()) / 1000 - 0.05));
+  onTick(left());
+  if (left() === 0) return () => undefined;
   const id = setInterval(() => {
-    left -= 1;
-    onTick(left);
-    if (left <= 0) clearInterval(id);
+    const now = left();
+    onTick(now);
+    if (now === 0) clearInterval(id);
   }, 1000);
   return () => clearInterval(id);
 }

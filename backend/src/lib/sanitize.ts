@@ -73,7 +73,7 @@ export function scanText(raw: string): string[] {
 export function nameLooksLikePhishing(name: string): boolean {
   return (
     (name.match(URL_LIKE)?.length ?? 0) > 0 ||
-    /\b(?:http|https|www|password|passcode|verify|verification|urgent|click|login|log in|wallet|bitcoin|paypal|giveaway|winner|customer care|helpdesk|help desk|service desk|support|security|admin|administrator|official|billing|moderator|staff|membership team|account team|ossa (?:team|staff|membership|support|admin))\b/i.test(name) ||
+    /\b(?:http|https|www|password|passcode|verify|verification|urgent|click|login|log in|wallet|bitcoin|paypal|giveaway|winner|customer care|helpdesk|help desk|service desk|support|security|admin|administrator|official|billing|moderator|staff|membership team|account team|(?:meet|ossa) (?:team|staff|membership|support|admin))\b/i.test(name) ||
     /[@#$%^&*=+_|\\/~`{}[\]<>:;"!?\d]/.test(name)
   );
 }

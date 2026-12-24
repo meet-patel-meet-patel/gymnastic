@@ -47,6 +47,16 @@ describe('access log', () => {
     expect(line.ip).toBeTruthy();
     expect(JSON.stringify(line)).not.toContain('127.0.0.1');
   });
+
+  it('counts the X-Forwarded-For entries (the value TRUST_PROXY needs), never the addresses', async () => {
+    const lines: Array<Record<string, unknown>> = [];
+    const h = harness();
+    h.ctx.log.info = ((o: Record<string, unknown>) => void lines.push(o)) as never;
+    await api(h).get('/healthz');
+    await api(h).get('/healthz').set('X-Forwarded-For', '203.0.113.7, 198.51.100.2, 10.0.0.1');
+    expect(lines.map((l) => l.hops)).toEqual([0, 3]);
+    expect(JSON.stringify(lines)).not.toMatch(/203\.0\.113|198\.51\.100|10\.0\.0/);
+  });
 });
 
 describe('CORS', () => {
@@ -266,6 +276,12 @@ describe('configuration', () => {
       const msg = (e as Error).message;
       for (const needle of ['JWT_SECRET', 'DATA_STORE', 'MAIL_DRIVER', 'CORS_ORIGINS', 'TRUST_PROXY', 'REDIS_URL', 'STAFF_NOTIFY_EMAIL']) expect(msg).toContain(needle);
     }
+  });
+
+  it('is MEET, in India, unless told otherwise', () => {
+    const env = loadEnv({});
+    expect(env).toMatchObject({ SITE_NAME: 'MEET', DEFAULT_PHONE_REGION: 'IN' });
+    expect(env.MAIL_FROM).toMatch(/^MEET </);
   });
 
   it('accepts a complete production configuration', () => {

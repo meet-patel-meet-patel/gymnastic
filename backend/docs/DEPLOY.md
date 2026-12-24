@@ -1,4 +1,4 @@
-# Deploying the OSSA API
+# Deploying the MEET API
 
 ## What you need
 - Node 22 (or the supplied `Dockerfile`)
@@ -23,7 +23,14 @@ npm run build && npm start
 # or
 docker compose up --build      # api + mongo + redis (local, production-shaped; see the file for the extra .env keys)
 ```
-Behind a proxy, set `TRUST_PROXY` to the number of proxies in front of the app. Get this right: too low and every visitor shares one rate limit; too high and visitors can spoof their address.
+Behind a proxy, set `TRUST_PROXY` to the number of proxies in front of the app. Get this right: too low and every visitor shares one rate limit; too high and visitors can spoof their address. To measure it, open `/healthz` in a browser and read `hops` for that request in the log.
+
+### Render (where the live API runs)
+- Set the four secrets in the service's Environment page before the first real request. Without them new ones are made at every start, and data saved earlier can no longer be read.
+- `CORS_ORIGINS` must be the website's exact address. If it is not, both forms say that the server cannot be reached.
+- Render adds several proxies of its own, so measure `TRUST_PROXY` as above.
+- Free services cannot send on the usual mail ports (25, 465 and 587). Use a provider that also accepts mail on port 2525.
+- Free services sleep when idle and take up to a minute to wake. The website waits for it and tells the visitor.
 
 ### nginx (TLS terminated here; `TRUST_PROXY=1`)
 ```nginx
@@ -66,7 +73,7 @@ The password is typed at a hidden prompt (never on the command line). At first s
 
 ## 4. Acceptance checks (do these before launch)
 
-**Run the store contract suite on your real MongoDB.** The adapter has only been type-checked and tested through the in-memory twin:
+**Run the store contract suite on a real MongoDB.** It last passed on 24 December 2026 (MongoDB 8.3, 72 tests):
 ```bash
 MONGO_URI="mongodb://user:pass@host:27017/?authSource=admin" npm run test:mongo
 ```

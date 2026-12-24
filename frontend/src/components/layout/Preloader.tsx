@@ -63,7 +63,7 @@ export function Preloader() {
     >
       <div className="flex items-start justify-between">
         <Wordmark className="!pl-0 !text-base" />
-        <span className="label text-ash">Private performance house</span>
+        <span className="label text-ash">Private performance club</span>
       </div>
 
       <div className="absolute inset-0 grid place-items-center">

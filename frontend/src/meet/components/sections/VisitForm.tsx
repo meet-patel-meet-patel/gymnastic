@@ -80,10 +80,9 @@ export function VisitForm() {
   const [errors, setErrors] = useState<Errors>({})
   const [showSummary, setShowSummary] = useState(false)
   const [status, setStatus] = useState<Status>('editing')
-  /** Reference of the saved request; null when no backend is configured. */
-  const [reference, setReference] = useState<string | null>(null)
+  /** The request as it was sent (the form can be edited meanwhile), and its reference: null when no backend is configured. */
+  const [sent, setSent] = useState<{ request: VisitRequest; reference: string | null }>()
   const [failure, setFailure] = useState('')
-  const demo = reference === null
 
   const form = useRef<HTMLFormElement>(null)
   const summary = useRef<HTMLDivElement>(null)
@@ -154,17 +153,18 @@ export function VisitForm() {
     setShowSummary(false)
     sending.current = true
     setStatus('sending')
-    const result = await submitVisit({
+    const request = {
       ...values,
       name: values.name.trim(),
       email: values.email.trim(),
       phone: values.phone.trim(),
       note: values.note.trim(),
-    })
+    }
+    const result = await submitVisit(request)
     sending.current = false
 
     if (result.kind !== 'failed') {
-      setReference(result.kind === 'sent' ? result.reference : null)
+      setSent({ request, reference: result.kind === 'sent' ? result.reference : null })
       setStatus('sent')
       requestAnimationFrame(() => done.current?.focus())
       return
@@ -188,10 +188,12 @@ export function VisitForm() {
   const slow = useSlow(busy)
 
   const chosenDay = days.find((d) => d.value === values.day)
-  const chosenTime = visitTimes.find((t) => t.id === values.time)
+  const sentDay = days.find((d) => d.value === sent?.request.day)
+  const sentTime = visitTimes.find((t) => t.id === sent?.request.time)
 
-  if (status === 'sent' && chosenDay && chosenTime) {
-    const when = `${fullDate.format(chosenDay.date)}, ${chosenTime.phrase} (${chosenTime.hours})`
+  if (status === 'sent' && sent && sentDay && sentTime) {
+    const demo = sent.reference === null
+    const when = `${fullDate.format(sentDay.date)}, ${sentTime.phrase} (${sentTime.hours})`
     return (
       <div className="visit-panel visit-done">
         {demo && <p className="visit-done__tag">Preview</p>}
@@ -202,12 +204,12 @@ export function VisitForm() {
           {demo ? (
             <>
               On the live site, this asks for a visit on {when}, and we confirm by email to{' '}
-              <strong>{values.email.trim()}</strong> {club.replyTime}.
+              <strong>{sent.request.email}</strong> {club.replyTime}.
             </>
           ) : (
             <>
-              We will confirm your visit on {when} by email to <strong>{values.email.trim()}</strong> {club.replyTime}.
-              Your reference is <strong>{reference}</strong>.
+              We will confirm your visit on {when} by email to <strong>{sent.request.email}</strong> {club.replyTime}.
+              Your reference is <strong>{sent.reference}</strong>.
             </>
           )}
         </p>

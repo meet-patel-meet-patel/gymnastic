@@ -34,7 +34,7 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
-  SITE_NAME: z.string().default('OSSA'),
+  SITE_NAME: z.string().default('MEET'),
   /** The frontend's public origin. Used in email footers; never built from user input. */
   PUBLIC_BASE_URL: z.url().default('http://localhost:5173'),
   CORS_ORIGINS: list,
@@ -50,7 +50,7 @@ const schema = z.object({
   BLIND_INDEX_KEY: secret.optional(),
 
   MAIL_DRIVER: z.enum(['console', 'smtp']).default('console'),
-  MAIL_FROM: z.string().default('OSSA <membership@ossa.example>'),
+  MAIL_FROM: z.string().default('MEET <hello@meet.example>'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_USER: z.string().optional(),
@@ -64,7 +64,7 @@ const schema = z.object({
   TWILIO_FROM: z.string().optional(),
   /** ISO regions we are willing to text. Limits SMS-pumping fraud and cost. */
   ALLOWED_PHONE_REGIONS: list,
-  DEFAULT_PHONE_REGION: z.string().length(2).default('GB'),
+  DEFAULT_PHONE_REGION: z.string().length(2).default('IN'),
   REQUIRE_PHONE_VERIFICATION: flag(true),
   SMS_DAILY_BUDGET: z.coerce.number().int().min(1).default(500),
 

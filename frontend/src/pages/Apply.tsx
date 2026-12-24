@@ -15,6 +15,7 @@ import {
 } from '@/lib/apply';
 import { prepareForm, useSlow } from '@/lib/api';
 import { EXPO, cn } from '@/lib/cn';
+import { scrollToElement, useLenis } from '@/lib/scroll';
 import { CodeStep } from '@/components/forms/CodeStep';
 import { Field, describedBy, inputClass } from '@/components/forms/Fields';
 import { LineButton } from '@/components/ui/Buttons';
@@ -22,22 +23,29 @@ import { Knurl, SectionLabel } from '@/components/ui/Bits';
 import { RevealText } from '@/components/ui/Reveal';
 
 const STEPS = [
-  { n: 'I', title: 'You write to us', body: 'Tell us how you train and what you want from the house. Two minutes.' },
+  { n: 'I', title: 'You write to us', body: 'Tell us how you train and what you want from the club. Two minutes.' },
   { n: 'II', title: 'We talk', body: 'A short conversation with the Head Coach — in person or by phone.' },
-  { n: 'III', title: 'You see the house', body: 'A private viewing, one party at a time. Then, only then, a decision.' },
+  { n: 'III', title: 'You see the club', body: 'A private viewing, one party at a time. Then, only then, a decision.' },
 ] as const;
 
 const isTier = (v: string | null): v is TierId => tiers.some((t) => t.id === v);
 
+/** What came of sending, with the answers as they were sent: the form can be edited meanwhile. */
+type Outcome = SubmitResult & { sent: ApplicationData; reference?: string };
+
 export default function Apply() {
   const [params] = useSearchParams();
   const reduce = useReducedMotion();
+  const lenis = useLenis();
   const formRef = useRef<HTMLFormElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const thanks = useRef<HTMLHeadingElement>(null);
   const uid = useId();
   const intent = params.get('intent') === 'viewing' ? 'viewing' : 'apply';
   const presetTier = params.get('tier');
 
-  const [data, setData] = useState<ApplicationData>(() => ({
+  // The intent stays in the address, where it can change while this page is open.
+  const [data, setData] = useState<Omit<ApplicationData, 'intent'>>(() => ({
     name: '',
     email: params.get('email') ?? '',
     phone: '',
@@ -45,21 +53,21 @@ export default function Apply() {
     programmes: [],
     experience: '',
     message: '',
-    intent,
     consent: false,
     website: '',
   }));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<SubmitResult | null>(null);
-  const [reference, setReference] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [copied, setCopied] = useState(false);
+  // An application sent from here does not stand in the way of a viewing request, or the reverse.
+  const result = outcome?.sent.intent === intent ? outcome : null;
   const slow = useSlow(busy);
 
   useEffect(prepareForm, []);
 
   const id = (k: string) => `${uid}-${k}`;
-  const set = <K extends keyof ApplicationData>(k: K, v: ApplicationData[K]) => {
+  const set = <K extends keyof typeof data>(k: K, v: (typeof data)[K]) => {
     setData((d) => ({ ...d, [k]: v }));
     if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
   };
@@ -67,31 +75,37 @@ export default function Apply() {
     set('programmes', data.programmes.includes(p) ? data.programmes.filter((x) => x !== p) : [...data.programmes, p]);
 
   const focusFirstError = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
-  const toTop = () => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  /** Bring the next step into view. On a phone it sits below the introduction. */
+  const showColumn = () =>
+    requestAnimationFrame(() => {
+      if (column.current) scrollToElement(lenis, column.current);
+      thanks.current?.focus({ preventScroll: true });
+    });
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const found = validate(data);
+    const sent: ApplicationData = { ...data, intent };
+    const found = validate(sent);
     setErrors(found);
     if (Object.keys(found).length) {
       focusFirstError();
       return;
     }
     setBusy(true);
-    const r = await submitApplication(data);
+    const r = await submitApplication(sent);
     setBusy(false);
-    setResult(r);
+    setOutcome({ ...r, sent });
     if (r.kind === 'error') {
       setErrors(r.fields);
       focusFirstError();
       return;
     }
     if (r.kind === 'prepared') window.location.href = r.mailto;
-    toTop();
+    showColumn();
   };
 
-  const heading = intent === 'viewing' ? 'Request a *viewing.*' : 'Apply to *OSSA.*';
+  const heading = intent === 'viewing' ? 'Request a *viewing.*' : 'Apply to *MEET.*';
   const selectedTier = useMemo(() => tiers.find((t) => t.id === data.tier), [data.tier]);
 
   return (
@@ -119,17 +133,20 @@ export default function Apply() {
             </div>
           </aside>
 
-          <div className="col-span-12 lg:col-span-6 lg:col-start-7">
-            {result?.kind === 'started' && !reference ? (
+          <div ref={column} className="col-span-12 scroll-mt-[calc(var(--nav-h)+1rem)] lg:col-span-6 lg:col-start-7">
+            {result?.kind === 'started' && !result.reference ? (
               <CodeStep
                 started={result.started}
-                email={data.email.trim()}
-                phone={data.phone.trim()}
-                onDone={(ref) => {
-                  setReference(ref);
-                  toTop();
+                email={result.sent.email.trim()}
+                phone={result.sent.phone.trim()}
+                onDone={(reference) => {
+                  setOutcome({ ...result, reference });
+                  showColumn();
                 }}
-                onBack={() => setResult(null)}
+                onBack={() => {
+                  setOutcome(null);
+                  showColumn();
+                }}
               />
             ) : result && result.kind !== 'error' ? (
               <motion.div
@@ -140,12 +157,12 @@ export default function Apply() {
                 className="border-t border-ink pt-10"
               >
                 <p className="label text-bronze">{result.kind === 'started' ? 'Received' : 'Prepared'}</p>
-                <h2 className="display mt-4 text-[clamp(2.4rem,4.4vw,4.4rem)] leading-[0.98]">
+                <h2 ref={thanks} tabIndex={-1} className="display mt-4 text-[clamp(2.4rem,4.4vw,4.4rem)] leading-[0.98] outline-none">
                   {result.kind === 'started' ? 'Thank you. We will write to you.' : 'Your application is ready to send.'}
                 </h2>
                 {result.kind === 'started' ? (
                   <p className="mt-6 max-w-[46ch] leading-relaxed text-stone">
-                    We read every application ourselves and reply within two working days. Your reference is <strong className="font-medium text-ink">{reference}</strong>.
+                    We read every application ourselves and reply within two working days. Your reference is <strong className="font-medium text-ink">{result.reference}</strong>.
                   </p>
                 ) : (
                   <>
@@ -333,7 +350,7 @@ export default function Apply() {
                       </svg>
                     </span>
                     <span className="text-[0.95rem] leading-relaxed text-stone">
-                      I agree that OSSA may contact me about this application. My details will be used for that purpose only.
+                      I agree that MEET may contact me about this application. My details will be used for that purpose only.
                     </span>
                   </label>
                   {errors.consent && (

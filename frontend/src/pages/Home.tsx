@@ -13,7 +13,7 @@ import { VisitIntentProvider } from '@/meet/components/sections/visitIntent';
 import { useStickyNav } from '@/meet/components/site/useStickyNav';
 import { Method } from '@/meet/components/sections/Method';
 
-/** The home page: the MEET page, rendered outside the OSSA Layout. */
+/** The home page: the MEET page, rendered outside the shared Layout. */
 export default function Home() {
   useStickyNav();
 

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/cn';
 
 /**
- * The OSSA mark: a calibrated plate seen end-on. Outer rim, a graduated
+ * The mark: a calibrated plate seen end-on. Outer rim, a graduated
  * ring (24 divisions) and the bar passing through the centre.
  */
 export function Mark({ className, size = 28 }: { className?: string; size?: number }) {
@@ -20,7 +20,7 @@ export function Wordmark({ className }: { className?: string }) {
       className={cn('font-display text-[1.65rem] font-semibold leading-none tracking-[0.34em] pl-[0.34em]', className)}
       style={{ fontOpticalSizing: 'auto' }}
     >
-      OSSA
+      MEET
     </span>
   );
 }

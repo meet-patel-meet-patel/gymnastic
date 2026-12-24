@@ -100,6 +100,52 @@ describe('POST /visits', () => {
     for (const want of [202, 429]) expect((await requestVisit(perPerson, visitBody(perPerson, { email, note: String(want) }))).status).toBe(want);
   });
 
+  it('does not count a form that was sent too soon, or with a bad or expired token, against the hourly limit', async () => {
+    const h = harness({ env: { MIN_FORM_AGE_MS: '2500' }, limits: { policies: { visit_ip: { points: 1, duration: 3600 } } } });
+    const token = await formToken(h);
+    const body = visitBody(h);
+    expect((await requestVisit(h, body, { token })).body.error.code).toBe('too_fast');
+    expect((await requestVisit(h, body, { token: 'not.a.token' })).body.error.code).toBe('form_invalid');
+    h.clock.now += 3 * 3_600_000;
+    expect((await requestVisit(h, body, { token })).body.error.code).toBe('form_expired');
+    const fresh = await formToken(h);
+    h.clock.now += 3000;
+    expect((await requestVisit(h, body, { token: fresh })).status).toBe(202);
+    const next = await formToken(h);
+    h.clock.now += 3000;
+    expect((await requestVisit(h, visitBody(h), { token: next })).status).toBe(429);
+  });
+
+  it('still counts a token that was already used, and a failed CAPTCHA', async () => {
+    const h = harness({ limits: { policies: { visit_ip: { points: 2, duration: 3600 } } } });
+    const token = await formToken(h);
+    expect((await requestVisit(h, visitBody(h), { token })).status).toBe(202);
+    expect((await requestVisit(h, visitBody(h), { token })).body.error.code).toBe('form_used');
+    expect((await requestVisit(h, visitBody(h))).status).toBe(429);
+    const bots = harness({ captcha: async () => false, limits: { policies: { visit_ip: { points: 1, duration: 3600 } } } });
+    expect((await requestVisit(bots, visitBody(bots))).body.error.code).toBe('captcha_failed');
+    expect((await requestVisit(bots, visitBody(bots))).status).toBe(429);
+  });
+
+  it('answers with the saved visit when only remembering the result fails, and a retry does not save it twice', async () => {
+    const h = harness();
+    const idem = h.ctx.store.idempotency;
+    const complete = idem.complete.bind(idem);
+    let broken = true;
+    idem.complete = async (...a) => {
+      if (broken) throw new Error('database hiccup');
+      return complete(...a);
+    };
+    const key = idemKey();
+    const body = visitBody(h);
+    const first = await requestVisit(h, body, { key });
+    expect(first.status).toBe(202);
+    expect(first.body.reference).toBe((await stored(h))[0]!.reference);
+    broken = false;
+    await requestVisit(h, body, { key });
+    expect(await stored(h)).toHaveLength(1);
+  });
+
   it('rejects a domain without mail when that check is enforced', async () => {
     const h = harness({ env: { EMAIL_DNS_CHECK: 'enforce' }, mailDomain: async () => 'none' });
     expect(Object.keys((await requestVisit(h, visitBody(h))).body.error.details.fields)).toEqual(['email']);

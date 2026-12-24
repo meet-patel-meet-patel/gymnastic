@@ -20,7 +20,7 @@ export const tiers: ReadonlyArray<Tier> = [
     id: 'entree',
     numeral: 'i',
     name: 'Essential',
-    line: 'The house, in the quiet hours.',
+    line: 'The club, in the quiet hours.',
     monthly: 190,
     features: [
       'Weekday access, 10:00 – 16:00',
@@ -34,7 +34,7 @@ export const tiers: ReadonlyArray<Tier> = [
     id: 'residence',
     numeral: 'ii',
     name: 'Performance',
-    line: 'The whole house, every day.',
+    line: 'The whole club, every day.',
     monthly: 360,
     features: [
       'Daily access, from opening to close',
@@ -48,7 +48,7 @@ export const tiers: ReadonlyArray<Tier> = [
     id: 'patron',
     numeral: 'iii',
     name: 'Private / Elite',
-    line: 'The house, with a coach beside you.',
+    line: 'The club, with a coach beside you.',
     monthly: 820,
     features: [
       'Everything in Residence',

@@ -11,7 +11,7 @@ export default function NotFound() {
         <RevealText as="h1" text="This room is not on the *plan*." className="display mx-auto mt-6 max-w-[14ch] text-[clamp(3rem,9vw,9rem)] leading-[0.92]" />
         <div className="mt-10 flex justify-center">
           <LineButton to="/" variant="light">
-            Return to the house
+            Return to the club
           </LineButton>
         </div>
       </div>

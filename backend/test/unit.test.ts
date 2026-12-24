@@ -94,12 +94,14 @@ describe('name', () => {
   it.each([
     ['Amara Okafor', 'Amara Okafor'], ["Seán O'Brien", "Seán O'Brien"], ['Jean-Luc Picard', 'Jean-Luc Picard'], ['  Zoë   Chen  ', 'Zoë Chen'], ['Ana María de la Cruz', 'Ana María de la Cruz'],
     ['Yuki Tanaka', 'Yuki Tanaka'], ['田中 太郎', '田中 太郎'], ['Мария Иванова', 'Мария Иванова'], ['Ng', 'Ng'], ['St. John', 'St. John'],
+    ['Meet Patel', 'Meet Patel'],
   ])('accepts %j', (raw, display) => {
     expect(normalizeName(raw).display).toBe(display);
   });
   it.each([
     '', 'A', '   ', '<script>alert(1)</script>', 'Amara 123', 'Amara_Okafor', 'Amara; DROP TABLE', 'Click http://x.co', 'a'.repeat(81), 'one two three four five six seven',
     '!!!', '....', '--', 'Pаypal', 'Marıa Lopez Garcа',
+    'MEET Team',
   ])('rejects %j', (raw) => {
     bad(() => normalizeName(raw));
   });
@@ -190,7 +192,7 @@ describe('crypto', () => {
       seen.add(c[0]!);
     }
     expect(seen.size).toBe(10);
-    for (let i = 0; i < 200; i++) expect(referenceCode()).toMatch(/^OSSA-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);
+    for (let i = 0; i < 200; i++) expect(referenceCode()).toMatch(/^MEET-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);
   });
 });
 

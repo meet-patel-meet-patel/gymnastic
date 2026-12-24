@@ -19,7 +19,7 @@ const listSchema = z
     status: z.enum(STATUSES).optional(),
     kind: z.enum(['application', 'viewing']).optional(),
     email: z.string().max(254).optional(),
-    reference: z.string().regex(/^OSSA-[A-Z0-9]{4}-[A-Z0-9]{4}$/).optional(),
+    reference: z.string().regex(/^(?:MEET|OSSA)-[A-Z0-9]{4}-[A-Z0-9]{4}$/).optional(), // OSSA: given out before the club was renamed
     limit: z.coerce.number().int().min(1).max(100).default(25),
     cursor: z.string().max(300).optional(),
   })
