@@ -18,14 +18,17 @@ export interface Rendered {
 
 const NEVER = 'We will never ask for a password, payment or a code by reply, phone or text message, and our emails never contain links to sign in.';
 
+const FONT = "'Helvetica Neue',Helvetica,Arial,sans-serif";
+
+/** The website's look in the little that every mail program can show: a dark room, the name in lamp light, one lit code. */
 function layout(site: string, title: string, paragraphs: string[], code?: string, reference?: string): Pick<Rendered, 'html'> {
-  const body = paragraphs.map((p) => `<p style="margin:0 0 16px;line-height:1.55">${esc(p)}</p>`).join('');
+  const body = paragraphs.map((p) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.55;color:#d9cfbf">${esc(p)}</p>`).join('');
   const codeBlock = code
-    ? `<p style="margin:24px 0;font:600 32px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.35em;color:#111">${esc(code)}</p>`
+    ? `<p style="margin:28px 0;padding:20px 24px;background:#f7b757;color:#1c0d03;border-radius:3px;font:700 34px/1.1 ${FONT};letter-spacing:8px">${esc(code)}</p>`
     : '';
-  const ref = reference ? `<p style="margin:24px 0 0;font-size:13px;color:#555">Reference: <strong>${esc(reference)}</strong></p>` : '';
+  const ref = reference ? `<p style="margin:24px 0 0;font-size:15px;color:#b9ab97">Reference: <strong style="color:#f5ecdd">${esc(reference)}</strong></p>` : '';
   return {
-    html: `<!doctype html><html lang="en"><body style="margin:0;padding:32px;background:#f4f1ea;color:#1b1b1b;font:16px/1.5 Georgia,'Times New Roman',serif"><div style="max-width:520px;margin:0 auto;background:#fff;padding:32px;border:1px solid #ddd"><p style="margin:0 0 24px;font-size:13px;letter-spacing:.3em;text-transform:uppercase">${esc(site)}</p><h1 style="margin:0 0 20px;font-size:22px;font-weight:600">${esc(title)}</h1>${body}${codeBlock}${ref}<hr style="border:0;border-top:1px solid #ddd;margin:28px 0 16px"><p style="margin:0;font-size:12px;color:#666;line-height:1.5">${esc(NEVER)}</p></div></body></html>`,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"></head><body style="margin:0;padding:0;background:#070505"><div style="background:#070505;color:#f5ecdd;padding:40px 24px;font-family:${FONT}"><div style="max-width:520px;margin:0 auto"><p style="margin:0 0 36px;font-size:26px;font-weight:700;letter-spacing:3px;color:#f7b757">${esc(site)}</p><h1 style="margin:0 0 20px;font-size:28px;line-height:1.15;font-weight:700;color:#f5ecdd">${esc(title)}</h1>${body}${codeBlock}${ref}<p style="margin:36px 0 0;padding-top:20px;border-top:1px solid #3a2c1f;font-size:13px;line-height:1.5;color:#b9ab97">${esc(NEVER)}</p></div></div></body></html>`,
   };
 }
 

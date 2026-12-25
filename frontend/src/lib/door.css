@@ -1,0 +1,9 @@
+/* two bronze doors, a line of light between them */
+.door { position: fixed; inset: 0; z-index: 120; pointer-events: none; overflow: clip; perspective: 160vmax; }
+.door-half { position: absolute; top: 0; bottom: 0; width: 50.05%; visibility: hidden; will-change: transform; }
+.door-left { left: 0; transform-origin: 0 50%; }
+.door-right { right: 0; transform-origin: 100% 50%; }
+.door-half i { position: absolute; inset: 0; background: radial-gradient(ellipse 90% 60% at 100% 108%, rgb(190 112 36 / 0.42), transparent 70%), radial-gradient(ellipse 80% 40% at 60% -6%, rgb(170 100 34 / 0.34), transparent 70%), linear-gradient(90deg, #0b0806, #17100b 34%, #100b08 62%, #1e140c 97%, #3d2814); }
+.door-right i { transform: scaleX(-1); }
+.door-half i::before { content: ''; position: absolute; right: clamp(1.4rem, 3.4vw, 3.6rem); top: 34%; bottom: 20%; width: clamp(7px, 0.62vw, 11px); border-radius: 9px; background: linear-gradient(90deg, #2c1a0a, #d79a4c 38%, #8a5a26 62%, #2a1808); box-shadow: 16px 10px 26px rgb(0 0 0 / 0.75); }
+.door-half i::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 2px; background: #ffd68e; box-shadow: 0 0 14px 2px rgb(255 170 60 / 0.95), 0 0 70px 14px rgb(255 140 30 / 0.55); }

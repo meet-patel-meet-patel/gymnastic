@@ -1,0 +1,19 @@
+.questions { padding-block: clamp(4rem, 8vw, 8rem); }
+.questions-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem clamp(2rem, 6vw, 7rem); }
+.questions-grid h2 { max-width: 6em; }
+.question { border-top: 1px solid var(--line); }
+.question:last-child { border-bottom: 1px solid var(--line); }
+.question summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 1.25rem 0; list-style: none; cursor: pointer; font-size: clamp(1.1875rem, 1.6vw, 1.5rem); line-height: 1.35; font-weight: 500; transition: color 0.3s; }
+.question summary::-webkit-details-marker { display: none; }
+.question summary:hover { color: var(--honey); }
+.question i { position: relative; flex: none; width: 1.1rem; height: 1.1rem; }
+.question i::before, .question i::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: var(--honey); transition: rotate 0.5s var(--ease); }
+.question i::after { rotate: 90deg; }
+.question[open] i::after { rotate: 0deg; }
+.question p { padding: 0 3rem 1.6rem 0; color: var(--sand); }
+@supports (interpolate-size: allow-keywords) {
+  .question { interpolate-size: allow-keywords; }
+  .question::details-content { height: 0; overflow: clip; transition: height 0.5s var(--ease), content-visibility 0.5s allow-discrete; }
+  .question[open]::details-content { height: auto; }
+}
+@media (max-width: 860px) { .questions-grid { grid-template-columns: 1fr; } .question p { padding-right: 1rem; } }

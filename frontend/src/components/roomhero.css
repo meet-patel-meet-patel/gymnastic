@@ -1,0 +1,26 @@
+.room { position: relative; height: 172svh; }
+.room-view { position: sticky; top: 0; height: 100svh; overflow: clip; display: flex; align-items: flex-end; }
+.room-view::before { content: ''; position: absolute; inset: 46% 0 0; background: linear-gradient(rgb(7 5 5 / 0), rgb(7 5 5 / 0.82) 78%); opacity: calc(1 - var(--p) * 1.6); }
+/* the room goes dark before the page slides over it */
+.room::after { content: ''; position: absolute; inset: auto 0 -1px; height: 38svh; background: linear-gradient(transparent, var(--night)); pointer-events: none; }
+.room-text { position: relative; width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem 4rem; padding-bottom: clamp(1.75rem, 5svh, 3.25rem); opacity: calc(1 - var(--p) * 2.4); translate: 0 calc(var(--p) * -5rem); }
+.room-text h1 { font-weight: 400; font-size: clamp(2.1rem, 3.35vw, 3.6rem); max-width: 15em; }
+.room-text h1 > span:not(.sr-only) { display: block; }
+.room-more { flex: 0 1 auto; max-width: 25rem; display: grid; gap: 1.3rem; justify-items: start; }
+.room-more .lead { font-size: clamp(1.0625rem, 1.2vw, 1.1875rem); }
+.room:not([data-stage='off']) :is(h1, .room-more) { opacity: 0; translate: 0 2rem; transition: opacity 1s var(--ease) 0.7s, translate 1.3s var(--ease) 0.7s; }
+.room:not([data-stage='off']) .room-more { transition-delay: 0.85s; }
+.room[data-open='true'] :is(h1, .room-more) { opacity: 1; translate: 0 0; }
+@media (max-width: 860px) {
+  .room-text { flex-direction: column; align-items: flex-start; gap: 1rem; }
+  .room-text h1 { font-size: clamp(2.25rem, 9.6vw, 3.4rem); }
+  .room-more { flex: none; max-width: 32rem; gap: 1.1rem; }
+}
+
+/* without the stage: the photograph of the room, and the letters filled with the same stone */
+.room[data-stage='off'] { height: auto; }
+.room[data-stage='off']::after { height: 12svh; }
+.room[data-stage='off'] .room-view { position: relative; min-height: 100svh; height: auto; isolation: isolate; }
+.room[data-stage='off'] .room-text { padding-top: 60svh; }
+.room-letters { position: absolute; left: 0; right: 0; top: 30svh; text-align: center; font: 700 min(26vw, 34svh)/1 var(--display); color: transparent; background: url('/stage/onyx.webp') center / cover; -webkit-background-clip: text; background-clip: text; filter: brightness(1.2) drop-shadow(0 0 40px rgb(255 150 40 / 0.5)); }
+.room-letters:is([data-room='track'] *) { filter: hue-rotate(-34deg) saturate(1.7); }

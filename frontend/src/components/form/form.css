@@ -1,0 +1,63 @@
+/* A field is a line in the dark; it lights up while you write on it. */
+.field { display: grid; align-content: start; gap: 0.5rem; min-width: 0; }
+.field-label, .form-legend { padding: 0; font-weight: 500; line-height: 1.35; }
+.field-optional { font-weight: 400; color: var(--sand); }
+.field-box { position: relative; border-radius: 3px 3px 0 0; background: rgb(245 236 221 / 0.055); transition: background-color 0.3s; }
+.field-box::before, .field-box::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+.field-box::before { height: 1px; background: #8d7f6d; }
+.field-box::after { height: 3px; border-radius: 2px; background: url('/stage/onyx.webp') 40% 40% / 900px; filter: brightness(1.35) drop-shadow(0 0 9px rgb(255 165 55 / 0.95)); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.5s var(--ease); }
+.field-box:focus-within { background: rgb(245 236 221 / 0.09); }
+.field-box:focus-within::after { transform: none; }
+.field-input { display: block; width: 100%; min-height: 3.6rem; padding: 0.85rem 1rem 0.9rem; border: 0; border-radius: 0; background: transparent; appearance: none; color: var(--ivory); font-size: 1.1875rem; line-height: 1.4; caret-color: var(--honey); }
+/* the lit line is the focus mark; the outline is there for high contrast mode, which draws no light */
+.field-input:focus-visible { outline: 2px solid transparent; outline-offset: 0; }
+.field-area { min-height: 8.4rem; resize: vertical; font-size: 1.0625rem; line-height: 1.55; }
+.field-input:-webkit-autofill, .field-input:-webkit-autofill:hover, .field-input:-webkit-autofill:focus { -webkit-text-fill-color: var(--ivory); caret-color: var(--honey); box-shadow: inset 0 0 0 100vmax #231a13; transition: background-color 99999s; }
+.field-input:autofill { color: var(--ivory); box-shadow: inset 0 0 0 100vmax #231a13; }
+.field-box:has([aria-invalid='true'])::before { height: 2px; background: var(--ember); }
+.field-error { color: #ff8168; font-weight: 500; line-height: 1.4; }
+.field-help { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1.5rem; font-size: var(--s-small); line-height: 1.45; color: var(--sand); }
+.field-count { margin-left: auto; }
+
+/* one of several, or any number of them */
+.option { position: relative; display: flex; align-items: flex-start; gap: 0.85rem; min-height: 2.75rem; padding: 0.62rem 0; cursor: pointer; }
+.option-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.option-lamp { flex: none; display: grid; place-items: center; width: 1.45rem; height: 1.45rem; margin-top: 0.06rem; border-radius: 50%; background: rgb(245 236 221 / 0.05); box-shadow: inset 0 0 0 1.5px #8d7f6d; transition: transform 0.3s var(--ease), box-shadow 0.3s; }
+.option-box { border-radius: 3px; }
+.option-box::after { content: ''; width: 0.4rem; height: 0.75rem; margin-top: -0.16rem; border: solid #1c0d03; border-width: 0 0.17rem 0.17rem 0; transform: rotate(42deg); opacity: 0; }
+.option-input:checked + .option-lamp { background: linear-gradient(#ffd183, #f7a93c); box-shadow: 0 0 20px rgb(255 160 50 / 0.7); }
+.option-input:checked + .option-box::after { opacity: 1; }
+.option-input:focus-visible + .option-lamp { outline: 2px solid var(--honey); outline-offset: 4px; }
+.option-input[aria-invalid='true'] + .option-lamp { box-shadow: inset 0 0 0 2px var(--ember); }
+.option:active .option-lamp { transform: scale(0.88); }
+.option-text { line-height: 1.5; }
+
+.form-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.form-summary { padding: 1.1rem 1.3rem; border-left: 2px solid var(--ember); background: rgb(255 90 60 / 0.07); outline-offset: 0.5rem; }
+.form-problems { padding-top: 0.35rem; }
+.form-problems a { display: inline-block; padding: 0.4rem 0; line-height: 1.4; color: #ff9a84; font-weight: 500; text-decoration: underline; text-underline-offset: 0.22em; }
+.form-failed { padding: 1.1rem 1.3rem; border-left: 2px solid var(--ember); background: rgb(255 90 60 / 0.07); max-width: 38em; outline-offset: 0.5rem; }
+.form-failed a { font-weight: 600; text-decoration: underline; text-underline-offset: 0.22em; }
+.form-waiting { max-width: 38em; color: var(--sand); }
+
+/* the parts of a long form */
+.form { display: grid; gap: clamp(3.2rem, 5vw, 5rem); }
+.form-part { display: grid; gap: 1.6rem; min-width: 0; }
+.form-part > h2 { font: 400 clamp(1.9rem, 3vw, 2.9rem)/1.1 var(--display); text-transform: uppercase; }
+.form-group { display: grid; gap: 0.9rem; min-width: 0; }
+.form-fields { display: grid; gap: 1.5rem; }
+.form-send { display: grid; gap: 1rem; justify-items: start; }
+.form-send .btn { min-width: min(100%, 17rem); }
+
+/* choices as pictures of the rooms */
+.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.pick { position: relative; display: flex; align-items: flex-end; min-height: 9.5rem; padding: 0.75rem 0.8rem; border-radius: 4px; overflow: clip; isolation: isolate; cursor: pointer; background: center 40% / cover; box-shadow: inset 0 0 0 1px rgb(255 220 170 / 0.16); transition: box-shadow 0.4s; }
+.pick::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(7 5 5 / 0.35), rgb(7 5 5 / 0.88)); transition: opacity 0.5s; }
+.pick::after { content: ''; position: absolute; inset: 55% 0 0; z-index: -1; background: linear-gradient(transparent, rgb(7 5 5 / 0.85)); }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick span { font-weight: 500; line-height: 1.2; }
+.pick:hover::before { opacity: 0.6; }
+.pick:has(input:checked)::before { opacity: 0; }
+.pick:has(input:checked) { box-shadow: inset 0 0 0 2px var(--lit), 0 0 36px color-mix(in srgb, var(--lit) 45%, transparent); }
+.pick:has(input:focus-visible) { outline: 2px solid var(--ivory); outline-offset: 3px; }
+@media (max-width: 480px) { .pick { min-height: 8rem; padding: 0.6rem; font-size: 0.875rem; } }

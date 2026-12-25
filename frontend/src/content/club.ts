@@ -1,128 +1,81 @@
-import type { ShotId } from './shots';
-import type { TierId } from './membership';
-
 /**
- * Copy for the club sections below the hero. Tone: direct, physical, short.
- * No invented numbers — anything measurable here is a fact of the programme.
+ * MEET: facts about the club, used on every page.
+ *
+ * SAMPLE marks a placeholder. Replace it with the club's real details before launch.
  */
+export const club: Readonly<{ name: string; description: string; address: readonly string[]; mapUrl: string; email: string; phone: string; timeZone: string; replyTime: string }> = {
+  name: 'MEET',
+  description: 'A private performance club for strength, conditioning and recovery. Coached, and booked by appointment.',
+  /** SAMPLE */
+  address: ['Level 2, 14 Foundry Lane'],
+  /** SAMPLE: a link to the club on a map. Shown as "Get directions" when set. */
+  mapUrl: '',
+  /** SAMPLE */
+  email: 'hello@meet.example',
+  /** SAMPLE: shown when set. */
+  phone: '',
+  /** The club's own clock, for "open now". */
+  timeZone: 'Asia/Kolkata',
+  replyTime: 'within one working day',
+};
 
-export interface Service {
-  id: string;
-  title: string;
-  line: string;
-  detail: ReadonlyArray<string>;
-  shot: ShotId;
+/** SAMPLE. Minutes are not needed: write times as HH:MM. Index 0 is Sunday, as in JavaScript. */
+export const week = [
+  { day: 'Sunday', opens: '08:00', closes: '14:00', note: 'Members only' },
+  { day: 'Monday', opens: '05:30', closes: '22:00' },
+  { day: 'Tuesday', opens: '05:30', closes: '22:00' },
+  { day: 'Wednesday', opens: '05:30', closes: '22:00' },
+  { day: 'Thursday', opens: '05:30', closes: '22:00' },
+  { day: 'Friday', opens: '05:30', closes: '22:00' },
+  { day: 'Saturday', opens: '07:00', closes: '20:00' },
+] as const satisfies ReadonlyArray<{ day: string; opens: string; closes: string; note?: string }>;
+
+export const hours = [
+  { days: 'Monday to Friday', time: '05:30 to 22:00' },
+  { days: 'Saturday', time: '07:00 to 20:00' },
+  { days: 'Sunday', time: '08:00 to 14:00', note: 'Members only' },
+] as const satisfies ReadonlyArray<{ days: string; time: string; note?: string }>;
+
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
+/** Is the club open at this moment, and when does that change? Uses the club's clock, not the visitor's. */
+export function openNow(now = new Date()): { open: boolean; text: string } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: club.timeZone, weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
+  const today = week.findIndex((d) => d.day === parts.weekday);
+  const t = Number(parts.hour) * 60 + Number(parts.minute);
+  const d = week[today];
+  if (t >= minutes(d.opens) && t < minutes(d.closes)) return { open: true, text: `Open now, until ${d.closes}` };
+  if (t < minutes(d.opens)) return { open: false, text: `Closed now. Opens today at ${d.opens}` };
+  const next = week[(today + 1) % 7];
+  return { open: false, text: `Closed now. Opens tomorrow at ${next.opens}` };
 }
 
-export const services: ReadonlyArray<Service> = [
+export type PageLink = { to: string; label: string; children?: ReadonlyArray<{ to: string; label: string; room: 'hall' | 'track' | 'spa' }> };
+export const pages: ReadonlyArray<PageLink> = [
+  { to: '/club', label: 'The club' },
   {
-    id: 'crossfit',
-    title: 'CrossFit Group Classes',
-    line: 'Small coached groups. Barbells, gymnastics, engine work. Everyone pushes, no one hides.',
-    detail: ['Capped class sizes', 'A coach on the floor every session', 'Scaled for every level'],
-    shot: 'svc-crossfit',
+    to: '/training',
+    label: 'Training',
+    children: [
+      { to: '/training/strength', label: 'Strength', room: 'hall' },
+      { to: '/training/conditioning', label: 'Conditioning', room: 'track' },
+      { to: '/training/recovery', label: 'Recovery', room: 'spa' },
+    ],
   },
-  {
-    id: 'strength',
-    title: 'Strength Training',
-    line: 'Squat, press, pull, carry. Calibrated iron and a plan that adds weight to the bar every block.',
-    detail: ['Competition racks & calibrated plates', 'Programmed in blocks', 'Technique first, load second'],
-    shot: 'svc-strength',
-  },
-  {
-    id: 'personal',
-    title: 'Personal Training',
-    line: 'One coach. One athlete. Every rep watched, every session written for you.',
-    detail: ['Movement assessment', 'Individual programming', 'Progress reviews with your coach'],
-    shot: 'svc-personal',
-  },
-  {
-    id: 'events',
-    title: 'Member Only Events',
-    line: 'Throwdowns, workshops and open floors where the house trains together.',
-    detail: ['In-house competitions', 'Coach-led workshops', 'Members and their guests'],
-    shot: 'svc-events',
-  },
+  { to: '/coaching', label: 'Coaching' },
+  { to: '/membership', label: 'Membership' },
+  { to: '/contact', label: 'Contact' },
 ];
 
-export interface Step {
-  numeral: string;
-  title: string;
-  line: string;
-  shot: ShotId;
-}
-
-export const method: ReadonlyArray<Step> = [
-  { numeral: '01', title: 'Assess', line: 'We measure where you start: movement, strength, engine and the goal that brought you here.', shot: 'svc-personal' },
-  { numeral: '02', title: 'Build', line: 'A plan written around you — blocks, loads and sessions that fit the life you actually live.', shot: 'w-mon' },
-  { numeral: '03', title: 'Coach', line: 'Every session coached. Cues, corrections, and someone who notices when you are ready for more.', shot: 'm-coach' },
-  { numeral: '04', title: 'Progress', line: 'We test, track and adjust. The numbers move because the plan keeps moving with you.', shot: 'w-fri' },
-];
-
-export interface Milestone {
-  day: string;
-  title: string;
-  line: string;
-  shot: ShotId;
-}
-
-export const firstThirty: ReadonlyArray<Milestone> = [
-  { day: 'Day 01', title: 'Application & Consultation', line: 'A conversation with a coach about your training, history and goals.', shot: 'j-consult' },
-  { day: 'Day 03', title: 'Movement Assessment', line: 'Mobility, positions and baseline lifts — measured, not guessed.', shot: 'j-assess' },
-  { day: 'Day 07', title: 'Personal Plan', line: 'Your first training block, written for you and walked through in person.', shot: 'j-plan' },
-  { day: 'Day 08', title: 'Coached Sessions Begin', line: 'Classes and floor sessions with a coach who already knows your plan.', shot: 'j-coached' },
-  { day: 'Day 30', title: 'Progress Review', line: 'We re-test, compare, and set the next block.', shot: 'j-review' },
-];
-
-export interface Day {
-  day: string;
-  short: string;
-  focus: string;
-  session: string;
-  shot: ShotId;
-  rest?: boolean;
-}
-
-export const week: ReadonlyArray<Day> = [
-  { day: 'Monday', short: 'Mon', focus: 'Strength', session: 'Squat & press. Heavy, low reps, long rests.', shot: 'w-mon' },
-  { day: 'Tuesday', short: 'Tue', focus: 'Conditioning', session: 'Row, bike and intervals to build the engine.', shot: 'w-tue' },
-  { day: 'Wednesday', short: 'Wed', focus: 'Lower Body', session: 'Squats, lunges, hinges and single-leg work.', shot: 'w-wed' },
-  { day: 'Thursday', short: 'Thu', focus: 'Engine / Metcon', session: 'Mixed-modal workouts against the clock.', shot: 'w-thu' },
-  { day: 'Friday', short: 'Fri', focus: 'Upper Body', session: 'Pulls, presses and gymnastics strength.', shot: 'w-fri' },
-  { day: 'Saturday', short: 'Sat', focus: 'Team Training', session: 'Partner and team workouts. Sleds, carries, noise.', shot: 'w-sat' },
-  { day: 'Sunday', short: 'Sun', focus: 'Recovery', session: 'Mobility, easy movement and rest. Growth happens here.', shot: 'w-sun', rest: true },
-];
-
-export interface Plan {
-  tier: TierId;
-  name: string;
-  line: string;
-  benefits: ReadonlyArray<string>;
-  cta: string;
-  featured?: boolean;
-}
-
-export const plans: ReadonlyArray<Plan> = [
-  {
-    tier: 'entree',
-    name: 'Essential',
-    line: 'The floor, the iron and the classes. Train on your terms.',
-    benefits: ['Open gym access', 'Group classes', 'Baseline assessment', 'Training facilities & recovery area'],
-    cta: 'Enquire',
-  },
-  {
-    tier: 'residence',
-    name: 'Performance',
-    line: 'Everything in Essential, plus a plan and coaches who follow it.',
-    benefits: ['Everything in Essential', 'Coached strength sessions', 'Advanced assessment', 'Structured programming', 'Member events'],
-    cta: 'Apply now',
-    featured: true,
-  },
-  {
-    tier: 'patron',
-    name: 'Private / Elite',
-    line: 'Your own coach, your own programme, priority everywhere.',
-    benefits: ['Personal coaching', 'Custom programming', 'Priority booking', 'Exclusive events', 'Quarterly performance review'],
-    cta: 'By application',
-  },
+/** SAMPLE. What every member is asked to do. */
+export const houseRules: ReadonlyArray<{ rule: string; text: string }> = [
+  { rule: 'Keep your phone quiet.', text: 'Film your own lifts if you like. Nobody else’s.' },
+  { rule: 'Come five minutes early.', text: 'Your session starts on time, and so does the one after it.' },
+  { rule: 'Wipe down what you used.', text: 'There is a cloth and a spray at every platform.' },
+  { rule: 'Ask for a spot.', text: 'A coach or another member will always say yes.' },
+  { rule: 'Put the plates back.', text: 'On the pegs they came from, with the heavy ones lowest.' },
 ];

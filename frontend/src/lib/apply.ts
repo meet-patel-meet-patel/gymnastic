@@ -1,8 +1,16 @@
-import { site } from '@/content/site';
-import { api, errorText, onceEach } from '@/lib/api';
-import { OssaApiError, type ApplicationInput, type StartedApplication } from '@/lib/api/ossa-api';
-import { tiers, type TierId } from '@/content/membership';
-import { programmes, type ProgrammeId } from '@/content/programmes';
+import { club } from '../content/club';
+import { tiers, type ApplyTier } from '../content/membership';
+import { api, errorText, onceEach } from './api';
+import { OssaApiError, type ApplicationInput, type StartedApplication } from './api/ossa-api';
+
+/** What an applicant wants to train. The ids are the ones the applications service knows. */
+export const programmes = [
+  { id: 'robur', name: 'Strength' },
+  { id: 'cursus', name: 'Conditioning' },
+  { id: 'anima', name: 'Mobility' },
+  { id: 'quies', name: 'Recovery' },
+] as const;
+export type ProgrammeId = (typeof programmes)[number]['id'];
 
 export type Experience = '' | 'new' | 'steady' | 'seasoned';
 
@@ -10,7 +18,7 @@ export interface ApplicationData {
   name: string;
   email: string;
   phone: string;
-  tier: TierId | '';
+  tier: ApplyTier | '';
   programmes: ProgrammeId[];
   experience: Experience;
   message: string;
@@ -23,29 +31,29 @@ export interface ApplicationData {
 export type FieldErrors = Partial<Record<keyof ApplicationData, string>>;
 
 export const EXPERIENCE_LABEL: Record<Exclude<Experience, ''>, string> = {
-  new: 'New to structured training',
-  steady: 'Training steadily for a few years',
-  seasoned: 'Seasoned — a decade or more',
+  new: 'New to training with a plan',
+  steady: 'Training regularly for a few years',
+  seasoned: 'Training for ten years or more',
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function validate(d: ApplicationData): FieldErrors {
   const e: FieldErrors = {};
-  if (d.name.trim().length < 2) e.name = 'Please tell us your name.';
-  if (!EMAIL.test(d.email.trim())) e.email = 'Please enter a valid email address.';
-  if (d.phone.trim() && !/^[+()\d\s.-]{6,}$/.test(d.phone.trim())) e.phone = 'Please check this phone number.';
-  if (d.intent === 'apply' && !d.tier) e.tier = 'Choose the membership you would like to apply for.';
-  if (!d.consent) e.consent = 'We need your agreement to contact you about this application.';
+  if (d.name.trim().length < 2) e.name = 'Enter your full name.';
+  if (!EMAIL.test(d.email.trim())) e.email = 'Enter an email address like name@example.com.';
+  if (d.phone.trim() && !/^[+()\d\s.-]{6,}$/.test(d.phone.trim())) e.phone = 'Enter a phone number of 7 to 15 digits, or leave it empty.';
+  if (d.intent === 'apply' && !d.tier) e.tier = 'Choose a membership.';
+  if (!d.consent) e.consent = 'Tick this box so that we may contact you about your application.';
   return e;
 }
 
 /** A plain-text rendering of the application — used for the email body and the copy fallback. */
 export function compose(d: ApplicationData): { subject: string; body: string } {
-  const tier = tiers.find((t) => t.id === d.tier)?.name;
+  const tier = tiers.find((t) => t.apply === d.tier)?.name;
   const wanted = d.programmes.map((id) => programmes.find((p) => p.id === id)?.name).filter(Boolean);
   const lines = [
-    d.intent === 'viewing' ? 'I would like to request a private viewing.' : 'I would like to apply for membership.',
+    d.intent === 'viewing' ? 'I would like to see the club.' : 'I would like to apply for membership.',
     '',
     `Name: ${d.name.trim()}`,
     `Email: ${d.email.trim()}`,
@@ -56,7 +64,7 @@ export function compose(d: ApplicationData): { subject: string; body: string } {
     d.message.trim() ? `\nHow I train:\n${d.message.trim()}` : null,
   ].filter((l): l is string => l !== null);
   return {
-    subject: d.intent === 'viewing' ? `Viewing request — ${d.name.trim()}` : `Membership application — ${d.name.trim()}`,
+    subject: d.intent === 'viewing' ? `Visit request: ${d.name.trim()}` : `Membership application: ${d.name.trim()}`,
     body: lines.join('\n'),
   };
 }
@@ -77,7 +85,7 @@ export async function submitApplication(d: ApplicationData): Promise<SubmitResul
   const client = api;
   if (!client) {
     const { subject, body } = compose(d);
-    const mailto = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const mailto = `mailto:${club.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     return { kind: 'prepared', mailto, subject, body };
   }
   const input: ApplicationInput = {

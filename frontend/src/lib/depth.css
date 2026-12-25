@@ -1,0 +1,14 @@
+.depth { will-change: transform; }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .depth { animation: depth linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+  }
+}
+@keyframes depth {
+  from { transform: translate3d(calc(var(--x) * 50vw), calc(var(--z) * 50vh), 0); }
+  to { transform: translate3d(calc(var(--x) * -50vw), calc(var(--z) * -50vh), 0); }
+}
+@media (prefers-reduced-motion: reduce) { .depth { transform: none !important; animation: none !important; } }
+
+.pinned { position: relative; height: calc(var(--length) * 100svh); }
+.pinned-scene { position: sticky; top: 0; height: 100svh; overflow: clip; --p: 0; }

@@ -1,56 +1,89 @@
 import Lenis from 'lenis';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { useReducedMotion } from 'motion/react';
-
-const LenisContext = createContext<Lenis | null>(null);
-
-export const useLenis = (): Lenis | null => useContext(LenisContext);
+import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { REDUCED } from './media';
 
 /**
- * Inertial scrolling for wheel input only — touch keeps native momentum, and
- * the whole layer is skipped for people who ask for reduced motion.
+ * One frame loop for the whole site. Everything that follows the scroll subscribes
+ * here, so all of it moves in the same frame and nothing runs when nothing moves.
  */
-export function SmoothScroll({ children }: { children: ReactNode }) {
-  const reduce = useReducedMotion();
-  const [lenis, setLenis] = useState<Lenis | null>(null);
-
-  useEffect(() => {
-    if (reduce) return;
-    const instance = new Lenis({
-      duration: 1.15,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      wheelMultiplier: 0.95,
-      touchMultiplier: 1.3,
-    });
-    let raf = 0;
-    const loop = (time: number) => {
-      instance.raf(time);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    setLenis(instance);
-    return () => {
-      cancelAnimationFrame(raf);
-      instance.destroy();
-      setLenis(null);
-    };
-  }, [reduce]);
-
-  return <LenisContext.Provider value={lenis}>{children}</LenisContext.Provider>;
+type Tick = () => void;
+const ticks = new Set<Tick>();
+let queued = false;
+function run() {
+  queued = false;
+  for (const t of ticks) t();
 }
-
-export function scrollToElement(lenis: Lenis | null, el: HTMLElement, immediate = false): void {
-  if (lenis) {
-    // On a page that has only just rendered, Lenis still has the old page's height and may be paused.
-    lenis.resize();
-    lenis.scrollTo(el, { duration: immediate ? 0 : 1.7, immediate, force: immediate, easing: (t) => 1 - Math.pow(1 - t, 4) });
-  } else {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: immediate || reduce ? 'auto' : 'smooth' });
+/** Ask for one frame. Cheap to call often. */
+export function wake() {
+  if (!queued) {
+    queued = true;
+    requestAnimationFrame(run);
   }
 }
+/** Call `tick` in every frame in which the page scrolls or resizes, and once now. */
+export function onFrame(tick: Tick): () => void {
+  ticks.add(tick);
+  wake();
+  return () => void ticks.delete(tick);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('scroll', wake, { passive: true });
+  window.addEventListener('resize', wake, { passive: true });
+}
 
-export function resetScroll(lenis: Lenis | null): void {
-  if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
-  window.scrollTo(0, 0);
+const Ctx = createContext<RefObject<Lenis | null>>({ current: null });
+export const useLenis = () => useContext(Ctx);
+
+/** Eased wheel scrolling on desktop. Touch screens keep their own scrolling, which nothing beats. */
+export function SmoothScroll({ children }: { children: ReactNode }) {
+  const ref = useRef<Lenis | null>(null);
+  useEffect(() => {
+    if (window.matchMedia(REDUCED).matches || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const lenis = new Lenis({ lerp: 0.135, wheelMultiplier: 1, autoRaf: false, anchors: false });
+    ref.current = lenis;
+    let id = 0;
+    const frame = (t: number) => {
+      lenis.raf(t);
+      id = requestAnimationFrame(frame);
+    };
+    id = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(id);
+      lenis.destroy();
+      ref.current = null;
+    };
+  }, []);
+  return <Ctx.Provider value={ref}>{children}</Ctx.Provider>;
+}
+
+/** Jump at once. */
+export function jumpTo(lenis: Lenis | null, y: number) {
+  if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+  else window.scrollTo(0, y);
+  wake();
+}
+const glide = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+/** A long, even ride for screens without Lenis. The visitor's own finger ends it at once. */
+function drive(to: number, seconds: number) {
+  const from = window.scrollY;
+  const start = performance.now();
+  let on = true;
+  const stop = () => (on = false);
+  window.addEventListener('touchstart', stop, { once: true, passive: true });
+  window.addEventListener('wheel', stop, { once: true, passive: true });
+  const step = (now: number) => {
+    if (!on) return;
+    const t = Math.min(1, (now - start) / (seconds * 1000));
+    window.scrollTo({ top: from + (to - from) * glide(t), behavior: 'instant' });
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+/** Bring an element to just below the navigation bar. */
+export function showElement(lenis: Lenis | null, el: Element, { immediate = false, offset = 96, seconds = 0.9 } = {}) {
+  const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset);
+  if (immediate || window.matchMedia(REDUCED).matches) return jumpTo(lenis, y);
+  if (lenis) lenis.scrollTo(y, { duration: seconds, force: true, ...(seconds > 2 && { easing: glide }) });
+  else if (seconds > 2) drive(y, seconds);
+  else window.scrollTo({ top: y, behavior: 'smooth' });
 }
