@@ -7,11 +7,11 @@
 
 @media (min-width: 1000px) and (min-height: 30rem) {
   .formstage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .formstage-view { position: sticky; top: 0; height: 100svh; }
+  .formstage-view { position: sticky; top: 0; height: 100svh; --frame: 50vw; }
   .formstage-words { padding-bottom: clamp(1.75rem, 5svh, 3.25rem); }
   .formstage-words h1 { font-size: clamp(2.6rem, 3.9vw, 4.4rem); }
   .formstage-form { padding: calc(var(--nav) + 4svh) clamp(2rem, 4.6vw, 5rem) clamp(5rem, 9vw, 9rem); box-shadow: -40px 0 90px rgb(0 0 0 / 0.55), inset 1px 0 0 rgb(255 220 170 / 0.1); min-height: 100svh; }
 }
 
 .formstage[data-stage='off'] .formstage-view { isolation: isolate; }
-.formstage-letters { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font: 700 min(15vw, 13rem)/1 var(--display); color: transparent; background: url('/stage/onyx.webp') center / cover; -webkit-background-clip: text; background-clip: text; filter: brightness(1.2); }
+.formstage-letters { position: absolute; left: 0; right: 0; top: 26%; text-align: center; white-space: nowrap; font: 700 min(15vw, 13rem, (var(--frame, 100vw) - 2 * var(--pad)) / (var(--n) * 0.48))/1 var(--display); color: transparent; background: url('/stage/onyx.webp') center / cover; -webkit-background-clip: text; background-clip: text; filter: brightness(1.2); }

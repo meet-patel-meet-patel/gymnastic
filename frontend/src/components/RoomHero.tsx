@@ -52,7 +52,7 @@ export function RoomHero({ scene, title, lead, children, id = 'page-title', clas
     <header ref={ref} className={cx('room', className)} data-stage={state} data-room={scene.room} data-open={open || state === 'off'} style={{ '--p': 0 } as CSSProperties}>
       <div className="room-view">
         {state === 'off' && <Still name={scene.room} />}
-        {state === 'off' && scene.letters && <p className="room-letters" aria-hidden="true">{scene.letters.text}</p>}
+        {state === 'off' && scene.letters && <p className="room-letters" style={{ '--n': scene.letters.text.length } as CSSProperties} aria-hidden="true">{scene.letters.text}</p>}
         <div ref={text} className="wrap room-text">
           <h1 id={id} className="display s-2">{title}</h1>
           {(lead || children) && (

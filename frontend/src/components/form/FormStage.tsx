@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { smooth, useHeight } from '../../lib/media';
 import type { Frame, View } from '../../stage/engine';
 import { ROOMS, type RoomId } from '../../stage/rooms';
@@ -63,7 +63,7 @@ export function FormStage({ room, text, words, children, label }: { room: RoomId
     <section ref={ref} className="formstage" data-stage={state} data-room={room} aria-label={label}>
       <div ref={view} className="formstage-view">
         {state === 'off' && <Still name={room} />}
-        {state === 'off' && <p className="formstage-letters" aria-hidden="true">{text}</p>}
+        {state === 'off' && <p className="formstage-letters" style={{ '--n': text.length } as CSSProperties} aria-hidden="true">{text}</p>}
         <div ref={said} className="formstage-words">{words}</div>
       </div>
       <div className="formstage-form">{children}</div>

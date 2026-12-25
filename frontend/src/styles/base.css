@@ -45,6 +45,11 @@ main:focus-visible { outline: none; }
 .stage[data-on='true'] { opacity: 1; }
 .still { position: absolute; inset: 0; z-index: -1; }
 .still img { width: 100%; height: 100%; object-fit: cover; }
+/* the first screen of the home page: on upright screens the floor is cut first, on the others mostly the floor */
+.still[data-first] img { object-position: 50% 35%; }
+@media (max-aspect-ratio: 19/20) { .still[data-first] img { object-position: 50% 0; } }
+/* the wall of the private room is lit stone like the letters: without the stage they are flat, so the wall behind them is turned down */
+:is(.room, .formstage)[data-room='private'] .still img { filter: brightness(0.4) saturate(0.9); }
 
 /* ---------------------------------------------------------------- arrivals: things rise into the light as they enter the screen */
 @media (prefers-reduced-motion: no-preference) {

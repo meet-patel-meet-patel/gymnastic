@@ -36,7 +36,9 @@ into glowing dust when you scroll past.
   through the club on the home page.
 - `useZone(ref, draw)` in `src/stage/Stage.tsx`: gives a section of a page the stage while it is on the screen.
 - Without WebGL, on devices without a graphics chip, and when the visitor asks for less motion, every page shows still
-  photographs instead (`src/stage/Still.tsx`).
+  photographs instead (`src/stage/Still.tsx`). The first screen of the home page has one for every shape of screen
+  (`public/stage/still-slim`, `-tall`, `-square`, `-broad`, `-wide`), so that its letters are never cut at the sides. They
+  are photographs of the stage itself: when the opening changes, take them again with `scripts/stills.mjs`.
 - `src/lib/door.tsx`: the bronze doors between pages, scroll position and focus. Use `Go` for links inside the site.
 - `src/lib/depth.tsx`: parallax. `Depth` moves an element slower or faster than the page, `Pinned` holds a scene and gives
   it a progress from 0 to 1.
