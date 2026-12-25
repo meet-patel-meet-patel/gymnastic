@@ -1,0 +1,24 @@
+.hours-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 4rem; }
+.hours-plan { --days: 9.5rem; position: relative; margin-top: clamp(3rem, 6vw, 5.5rem); padding-left: var(--days); }
+.hours-scale { position: relative; height: 2rem; color: var(--sand); font-size: 0.9375rem; }
+.hours-scale span { position: absolute; translate: -50% 0; }
+.hours-scale span:first-child { translate: 0 0; }
+.hours-scale span:last-child { translate: -100% 0; }
+.hours-week { list-style: none; display: grid; gap: 0.45rem; }
+.hours-week li { position: relative; }
+.hours-day { position: absolute; right: 100%; width: var(--days); top: 0; bottom: 0; display: flex; align-items: center; font-weight: 500; color: var(--sand); }
+.hours-week [data-today='true'] .hours-day { color: var(--ivory); }
+.hours-track { position: relative; display: block; height: clamp(2.9rem, 4.6vw, 4.2rem); background: linear-gradient(90deg, rgb(245 236 221 / 0.04), rgb(245 236 221 / 0.04)); }
+.hours-slab { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-inline: 1rem; border-radius: 3px; background: linear-gradient(#2c1f16, #1c130e); box-shadow: inset 0 1px 0 rgb(255 220 170 / 0.2); color: #d8c8b0; font-weight: 500; }
+.hours-week [data-today='true'] .hours-slab { color: #1c0d03; font-weight: 600; background: linear-gradient(rgb(255 196 104 / 0.42), rgb(252 178 78 / 0.42)), url('/stage/onyx.webp') 30% 40% / 1200px; box-shadow: 0 0 60px rgb(255 150 40 / 0.45), inset 0 0 0 1px rgb(255 236 200 / 0.45); }
+.hours-now { position: absolute; top: 1.7rem; bottom: -0.6rem; left: calc(var(--days) + (100% - var(--days)) * var(--now)); width: 2px; background: var(--ivory); box-shadow: 0 0 14px rgb(255 240 210 / 0.9); }
+.hours-now i { position: absolute; top: 100%; left: 50%; translate: -50% 0.35rem; font-style: normal; font-weight: 600; }
+@media (max-width: 700px) {
+  .hours-plan { --days: 0rem; }
+  .hours-week { gap: 0.9rem; }
+  .hours-day { position: static; width: auto; padding-bottom: 0.25rem; }
+  .hours-track { height: 2.6rem; }
+  .hours-slab { padding-inline: 0.7rem; font-size: 0.9375rem; }
+  .hours-note { font-size: 0.8125rem; }
+  .hours-scale span:nth-child(even) { display: none; }
+}

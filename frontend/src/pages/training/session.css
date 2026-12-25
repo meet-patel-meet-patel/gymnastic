@@ -1,0 +1,42 @@
+.session { background: rgb(7 5 5 / 0.995); }
+.session-view { --minute: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: clamp(0.75rem, 2svh, 1.5rem); padding-block: calc(var(--nav) + 1svh) clamp(1.25rem, 3svh, 2.25rem); }
+.session-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem 3rem; }
+.session-clock { font: 300 1.5rem/1 var(--display); text-transform: uppercase; white-space: nowrap; color: var(--sand); }
+.session-clock b { font-size: clamp(3.2rem, 7vw, 7rem); font-weight: 600; line-height: 0.95; color: var(--ivory); }
+
+.session-plot { position: relative; margin-inline: var(--pad); display: grid; grid-template-rows: minmax(0, 1fr) 24%; }
+.session-slabs { position: relative; }
+.session-slabs i { position: absolute; bottom: 0; }
+/* dark stone, waiting */
+.session-slabs i::before { content: ''; position: absolute; inset: 0 clamp(1px, 0.18vw, 3px); border-radius: 2px 2px 0 0; background: linear-gradient(#221812, #120d0a); box-shadow: inset 0 1px 0 rgb(255 220 170 / 0.16); }
+/* the lamp behind it */
+.session-slabs b { --on: clamp(0, (var(--minute) - var(--from)) * 2.4 + 0.02, 1); position: absolute; inset: 0 clamp(1px, 0.18vw, 3px); border-radius: 2px 2px 0 0; background-image: linear-gradient(rgb(255 190 96 / 0.18), rgb(255 160 50 / 0.02)), url('/stage/onyx.webp'); background-size: auto, max(1300px, 90vw) auto; opacity: var(--on); filter: var(--stone, brightness(1.18)); box-shadow: 0 0 34px color-mix(in srgb, var(--lit) 45%, transparent); }
+.session-slabs [data-tone='support'] b { opacity: calc(var(--on) * 0.72); }
+.session-slabs [data-tone='rest'] b { opacity: calc(var(--on) * 0.3); }
+.session-conditioning { --stone: hue-rotate(-36deg) saturate(1.9) brightness(1.02); }
+.session-recovery [data-tone='cold'] { --stone: hue-rotate(172deg) saturate(1.5) brightness(1.5); }
+.session-recovery [data-tone='cold'] b { box-shadow: 0 0 50px 6px var(--ice); }
+.session-wet { transform: scaleY(-1); opacity: 0.34; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); overflow: clip; border-top: 1px solid rgb(255 220 170 / 0.35); }
+.session-wet i { height: 400%; }
+
+.session-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--col); }
+.session-phases li { --live: min(clamp(0, (var(--minute) - var(--from)) * 3 + 0.3, 1), clamp(0, (var(--to) - var(--minute)) * 3 + 1, 1)); opacity: calc(0.5 + var(--live) * 0.5); }
+.session-name { font-size: clamp(1.35rem, 2vw, 2rem); font-weight: 400; }
+.session-when { margin: 0.2rem 0 0.35rem; color: var(--lit); }
+.session-note { margin-top: 1rem; }
+.session-phases .quiet { max-width: 24em; }
+
+@media (max-width: 760px) {
+  .session-head h2 { font-size: 2.1rem; max-width: 7em; }
+  /* one part at a time, in the same place */
+  .session-phases { grid-template-columns: 1fr; }
+  .session-phases li { grid-area: 1 / 1; opacity: var(--live); }
+  .session-phases li:last-child { --live: clamp(0, (var(--minute) - var(--from)) * 3 + 0.3, 1); }
+  .session-slabs i::before, .session-slabs b { inset-inline: 0.5px; }
+  .session-note { padding-right: 3.5rem; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .session .session-view { height: auto; min-height: 100svh; grid-template-rows: auto 46svh auto; }
+  .session-phases li { grid-area: auto; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .session-phases li { opacity: 1; } }

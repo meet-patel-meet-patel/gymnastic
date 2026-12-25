@@ -1,0 +1,37 @@
+.week-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); align-items: end; gap: 1.5rem 4rem; }
+.week-head h2 { max-width: 9em; }
+.week-goals { margin-top: clamp(3rem, 6vw, 6rem); }
+.week-options { display: flex; flex-wrap: wrap; gap: 0.4rem clamp(1.6rem, 3.4vw, 3.6rem); margin-top: 0.6rem; }
+.week-goal { position: relative; cursor: pointer; }
+.week-goal input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; width: 100%; height: 100%; }
+.week-goal span { display: block; padding: 0.3rem 0 0.55rem; font-size: clamp(1.7rem, 2.9vw, 3rem); color: #83776a; background: linear-gradient(var(--honey), var(--honey)) 0 100% / 0 2px no-repeat; transition: color 0.4s, background-size 0.7s var(--ease); }
+.week-goal:hover span { color: var(--sand); }
+.week-goal input:checked + span { color: var(--ivory); background-size: 100% 2px; }
+.week-goal input:focus-visible + span { outline: 2px solid var(--honey); outline-offset: 6px; }
+
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(0.5rem, 1vw, 1rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
+.week-day { display: grid; grid-template-rows: clamp(16rem, 30vw, 32rem) auto; gap: 1.1rem; }
+/* the room of the day; how high its door is, is how long you stay */
+.week-door { position: relative; display: block; align-self: end; height: calc(var(--size) * 100%); border-radius: 3px 3px 0 0; background: linear-gradient(#1a120d, #0e0a08); box-shadow: inset 0 1px 0 rgb(255 220 170 / 0.18), 0 18px 50px -12px color-mix(in srgb, var(--lit) 55%, transparent); transition: height 0.9s var(--ease) calc(var(--i) * 45ms), box-shadow 0.9s; }
+.week-day[data-off='true'] .week-door { box-shadow: inset 0 1px 0 rgb(255 220 170 / 0.18); }
+.week-room { position: absolute; inset: 0; border-radius: inherit; background-size: cover; background-position: 50% 45%; animation: week-open 1.1s var(--ease) calc(0.12s + var(--i) * 60ms) both; }
+@keyframes week-open { from { clip-path: inset(0 50%); } to { clip-path: inset(0); } }
+.week-text { display: grid; align-content: start; }
+.week-name { color: var(--sand); }
+.week-do { font-size: clamp(1.25rem, 1.85vw, 2rem); line-height: 1.2; color: var(--lit); }
+.week-min { margin-bottom: 0.4rem; }
+.week-why { margin-top: clamp(2.5rem, 5vw, 4.5rem); max-width: calc(46rem + var(--pad) * 2); }
+
+@media (max-width: 860px) {
+  .week-head { grid-template-columns: 1fr; }
+  .week-days { grid-template-columns: 1fr; gap: 0; }
+  .week-day { grid-template-rows: auto; grid-template-columns: 5.2rem 1fr; gap: 1.2rem; align-items: center; padding-block: 0.7rem; border-top: 1px solid var(--line); }
+  .week-door { height: 6.6rem; align-self: center; border-radius: 3px; }
+  .week-day[data-off='true'] .week-door { height: 3rem; }
+  .week-text { grid-template-columns: auto 1fr; column-gap: 0.8rem; align-items: baseline; }
+  .week-name { grid-column: 1 / -1; }
+  .week-do { font-size: 1.7rem; }
+  .week-min { margin: 0; }
+  .week-what { grid-column: 1 / -1; }
+  .week-goal span { font-size: 1.9rem; }
+}

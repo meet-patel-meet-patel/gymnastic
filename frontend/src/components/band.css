@@ -1,0 +1,6 @@
+.band { position: relative; height: min(104svh, 72vw); min-height: 78svh; display: flex; align-items: flex-end; isolation: isolate; }
+/* the frame stands still and melts at its edges, the picture moves behind it */
+.band-frame { position: absolute; inset: 0; z-index: -1; overflow: clip; -webkit-mask-image: linear-gradient(transparent, #000 24%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 24%, #000 68%, transparent); }
+.band-picture { position: absolute; inset: -10% 0; }
+.band-picture .photo { height: 100%; aspect-ratio: auto !important; }
+.band-words { padding-bottom: clamp(3rem, 12svh, 8rem); font-size: clamp(2.4rem, 5vw, 5.4rem); font-weight: 400; max-width: calc(11em + var(--pad) * 2); text-shadow: 0 0 40px rgb(7 5 5 / 0.8); }

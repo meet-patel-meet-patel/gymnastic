@@ -1,0 +1,53 @@
+.nav { position: fixed; inset: 0 0 auto 0; z-index: 60; height: var(--nav); padding-inline: var(--pad); display: flex; align-items: center; gap: clamp(1.4rem, 2.6vw, 2.8rem); transition: transform 0.6s var(--ease); }
+.nav::before { content: ''; position: absolute; inset: 0 0 -2.5rem 0; z-index: -1; pointer-events: none; background: linear-gradient(rgb(7 5 5 / 0.72), rgb(7 5 5 / 0.34) 55%, transparent); }
+.nav[data-away='true'] { transform: translateY(-120%); }
+.nav-home { display: block; padding: 0.6rem 0; margin-right: auto; }
+.nav-links { display: flex; gap: clamp(1.2rem, 2.3vw, 2.4rem); }
+.nav-link { position: relative; display: block; padding: 0.8rem 0; white-space: nowrap; font-weight: 500; font-size: 1rem; line-height: 1; transition: color 0.3s; }
+.nav-link::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0.25rem; height: 1px; background: var(--honey); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.5s var(--ease); }
+.nav-link[aria-current]::after { transform: none; }
+@media (hover: hover) { .nav-link:hover { color: #fff; } .nav-link:hover::after { transform: none; } }
+
+/* the three rooms, as three doors */
+.nav-item { position: relative; }
+.nav-drop { position: absolute; top: 100%; left: 50%; translate: -50% 0; display: flex; gap: 0.5rem; padding: 0.9rem; opacity: 0; visibility: hidden; transition: opacity 0.35s var(--ease), visibility 0s 0.35s; }
+.nav-item:is(:hover, :focus-within) .nav-drop { opacity: 1; visibility: visible; transition: opacity 0.35s var(--ease); }
+.nav-room { position: relative; display: flex; align-items: flex-end; width: 11.5rem; height: 16rem; padding: 0.9rem 1rem; background: center / 118% no-repeat; border-radius: 3px; overflow: clip; box-shadow: 0 24px 60px rgb(0 0 0 / 0.6); clip-path: inset(0 0 100% 0); transition: clip-path 0.7s var(--ease), background-size 1.2s var(--ease); }
+.nav-item:is(:hover, :focus-within) .nav-room { clip-path: inset(0); }
+.nav-item:is(:hover, :focus-within) .nav-room:nth-child(2) { transition-delay: 0.05s, 0s; }
+.nav-item:is(:hover, :focus-within) .nav-room:nth-child(3) { transition-delay: 0.1s, 0s; }
+.nav-room::before { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgb(7 5 5 / 0.8)); }
+.nav-room span { position: relative; font-size: 1.4rem; line-height: 1.1; }
+.nav-room:hover { background-size: 132%; }
+
+.nav-cta { min-height: 2.75rem; padding: 0.45rem 1.25rem; font-size: 1rem; }
+.nav-menu { display: none; min-height: 2.75rem; padding: 0 0 0 0.9rem; font-weight: 500; }
+@media (max-width: 1020px) {
+  :root { --nav: 4.25rem; }
+  .nav { gap: 0.4rem; }
+  .nav-links { display: none; }
+  .nav-menu { display: block; }
+}
+@media (max-width: 480px) { .nav-cta { min-height: 2.6rem; padding-inline: 1rem; font-size: 0.9375rem; white-space: nowrap; } }
+
+.menu { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0 var(--pad) max(1.5rem, env(safe-area-inset-bottom)); background: linear-gradient(rgb(7 5 5 / 0.78), rgb(7 5 5 / 0.94) 60%), url('/stage/door-tall.webp') 50% 0 / cover, var(--night); color: var(--ivory); overflow-y: auto; overscroll-behavior: contain; }
+.menu:not([open]) { display: none; }
+.menu[open] { display: flex; flex-direction: column; animation: menu-on 0.6s var(--ease) both; }
+@keyframes menu-on { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.menu-top { display: flex; align-items: center; justify-content: space-between; height: var(--nav); flex: none; }
+.menu-links { margin-block: auto; padding-block: 1.25rem; }
+.menu-link { display: inline-block; padding: 0.1em 0; font: 300 clamp(2.5rem, 12vw, 3.9rem)/1.08 var(--display); text-transform: uppercase; }
+.menu-link[aria-current] { font-weight: 700; color: var(--honey); }
+.menu[open] .menu-links > * { animation: menu-in 0.8s var(--ease) both; }
+.menu[open] .menu-links > :nth-child(2) { animation-delay: 0.05s; }
+.menu[open] .menu-links > :nth-child(3) { animation-delay: 0.1s; }
+.menu[open] .menu-links > :nth-child(4) { animation-delay: 0.15s; }
+.menu[open] .menu-links > :nth-child(5) { animation-delay: 0.2s; }
+.menu[open] .menu-links > :nth-child(6) { animation-delay: 0.25s; }
+@keyframes menu-in { from { opacity: 0; translate: 0 2rem; } }
+.menu-sub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; padding: 0.4rem 0 0.9rem; }
+.menu-room { position: relative; display: flex; align-items: flex-end; min-height: 6.4rem; padding: 0.55rem 0.6rem; background: center / cover; border-radius: 3px; font-size: 0.875rem; font-weight: 500; line-height: 1.15; overflow: clip; }
+.menu-room::before { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgb(7 5 5 / 0.85)); }
+.menu-room span { position: relative; }
+.menu-room[aria-current] { box-shadow: inset 0 0 0 1px var(--honey); }
+.menu-foot { display: grid; gap: 1rem; padding-top: 0.75rem; }

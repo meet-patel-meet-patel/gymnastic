@@ -1,0 +1,11 @@
+.photo { position: relative; overflow: clip; background: var(--coal); isolation: isolate; }
+.photo img { position: absolute; left: 0; top: calc(var(--drift) * -12%); width: 100%; height: calc(100% + var(--drift) * 24%); object-fit: cover; }
+/* somebody on black: the black of the picture is the black of the page */
+.photo-melt { background: none; -webkit-mask-image: linear-gradient(transparent, #000 9% 64%, transparent 97%); mask: linear-gradient(transparent, #000 9% 64%, transparent 97%) intersect, linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .photo { view-timeline: --photo block; }
+    .photo img { animation: photo-drift linear both; animation-timeline: --photo; animation-range: cover 0% cover 100%; }
+  }
+}
+@keyframes photo-drift { from { transform: translate3d(0, calc(var(--drift) * -9%), 0); } to { transform: translate3d(0, calc(var(--drift) * 9%), 0); } }

@@ -1,51 +1,52 @@
-# MEET — Private Performance Club
+# MEET website
 
-A website for a private strength-and-conditioning club. React 19, TypeScript (strict, no `any`), Vite, Tailwind v4, `motion`, `lenis`, and one lazy-loaded Three.js stage.
+React 19, Vite, TypeScript and plain CSS. No UI library.
 
-## Run it
+    npm install
+    npm run dev            # http://localhost:5173, talks to the backend in VITE_API_URL (.env)
+    npm run build          # type check and production build into dist/
+    CHROME_PATH=/path/to/chrome npm run test:browser   # both forms against the real backend, and every page
 
-```bash
-npm install
-npm run dev          # http://localhost:5173
-npm run build        # type-check, then production build in dist/
-npm run build:hash   # same, with hash routing for static hosts that cannot rewrite URLs
-npm run build:memory # in-memory routing, for sandboxed frames that do not pass the URL through
-npm run preview
-npm run test:browser # both forms in Chrome against the real backend, in memory (run npm ci in ../backend first)
-```
+## Where to change things
 
-## What is real and what is placeholder
+| What | Where |
+| --- | --- |
+| Address, opening hours, email, phone, map link, house rules | `src/content/club.ts` |
+| Training, example sessions and weeks | `src/content/training.ts` |
+| Memberships, comparison, questions | `src/content/membership.ts` |
+| Coaching, the twelve-week example, joining steps | `src/content/coaching.ts` |
+| Pages, their addresses, titles and descriptions | `src/routes.tsx` |
+| Colours, type, spacing | `src/styles/tokens.css`, `src/styles/base.css` |
+| The rooms on the club page | `src/content/rooms.ts` |
+| Days and times a visit can be booked | `src/lib/dates.ts` (the server has the same rule) |
 
-Everything here is set up so nothing is invented about real people.
+Everything marked `SAMPLE` is a placeholder. Replace it with the club's real details before launch.
 
-| Area | State | Where to change it |
-| --- | --- | --- |
-| Photography | None supplied. Slots show a contact-print placeholder. | `src/content/photography.ts` — map each slot key to an image path |
-| Member stories and testimonials | Intentionally empty. The Register shows a ledger of reserved entries. | `src/content/stories.ts` — each entry needs `consent: true` |
-| Coaches, rooms, prices | Placeholder copy. | `src/content/coaches.ts`, `house.ts`, `membership.ts` |
-| Address, hours, email | Placeholder copy, shared by the home page and `/apply`. | `club` in `src/meet/content/site.ts` |
-| Visit and application forms | Send to the backend at `VITE_API_URL`. | `.env` (local), `.env.production` (live) |
+## How it is built
 
-With no `VITE_API_URL`, the visit form is a preview and the application form opens a pre-filled `mailto:`; both say that nothing was sent. `src/lib/api/ossa-api.ts` and `debounce.ts` are copies of `backend/client/`: edit them there and copy them over (a backend test checks that they match).
+The whole site is one place. A single WebGL canvas (the stage) stays behind every page and draws the club: a photograph of
+each room, rebuilt as a room you can walk into, letters of lit onyx standing in it, and people in front of them who turn
+into glowing dust when you scroll past.
 
-## Structure
+- `src/stage/engine.ts` and `shaders.ts`: the stage itself. It loads pictures, writes the letters, measures how fast the
+  device is, and lowers its own sharpness before anything stutters.
+- `src/stage/rooms.ts` and `figures.ts`: where the lines of each room meet, and how tall each person is. A new room needs
+  a picture in `public/stage` (`<name>-wide` 16:9 and `<name>-tall`, AVIF and WebP) and one line here.
+- `src/stage/scenes.ts`: how a page opens (`opening`) and ends (`goodnight`). `src/pages/home/scene.ts` is the walk
+  through the club on the home page.
+- `useZone(ref, draw)` in `src/stage/Stage.tsx`: gives a section of a page the stage while it is on the screen.
+- Without WebGL, on devices without a graphics chip, and when the visitor asks for less motion, every page shows still
+  photographs instead (`src/stage/Still.tsx`).
+- `src/lib/door.tsx`: the bronze doors between pages, scroll position and focus. Use `Go` for links inside the site.
+- `src/lib/depth.tsx`: parallax. `Depth` moves an element slower or faster than the page, `Pinned` holds a scene and gives
+  it a progress from 0 to 1.
+- `src/pages/<page>`: one folder per page, loaded only when it is opened.
+- `src/lib/api`: the client for the backend. It is a copy of `backend/client`; edit it there and copy it over (a test
+  compares them).
+- `vite.config.ts` writes one HTML file per page with its own title and description, plus the sitemap.
 
-```
-src/
-  content/       all copy and data, typed
-  components/
-    brand/       Mark, wordmark, graduated dial
-    layout/      nav, menu, cursor, preloader, footer
-    sections/    one file per section of the home page
-    ui/          buttons, masked text reveal, photo slot
-    webgl/       procedural plate, kettlebell, rings and stones
-  lib/           smooth scroll, page transitions, validation
-  pages/         Home, Apply, NotFound
-```
+## Pictures
 
-## Motion and accessibility
-
-- `prefers-reduced-motion` turns off smooth scroll, the 3D idle rotation, page shutters and text reveals.
-- The WebGL stage is lazy-loaded and has a static poster fallback if WebGL is unavailable.
-- Keyboard focus is visible everywhere. The menu traps focus and restores it on close.
-- The custom cursor only appears for fine pointers.
+The rooms, the objects and the people on the stage were made with image generators for this site. Photographs with a
+`source` in `src/content/photos.ts` are free-licence pictures from Unsplash. Nobody shown is a member or a coach of the
+club: replace the people with your own when you have photographs.

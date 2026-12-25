@@ -1,0 +1,35 @@
+.tiers { position: relative; padding-block: clamp(5rem, 9vw, 9rem) clamp(4rem, 7vw, 7rem); }
+.tiers-anchor { position: absolute; top: 0; }
+.tiers-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tiers-table :is(th, td) { padding: 1.15rem clamp(1rem, 1.8vw, 2rem); text-align: left; vertical-align: top; font-weight: 400; }
+.tiers-table :is(th, td):first-child { width: 17%; padding-left: 0; }
+.tiers-table tbody :is(th, td) { border-top: 1px solid var(--line); }
+.tiers-table tbody th { color: var(--sand); }
+.tiers-table td:not(:first-child) { color: var(--sand); transition: color 0.5s, background-color 0.5s; }
+.tiers-table [data-lit='true'] { background: rgb(247 183 87 / 0.07); }
+.tiers-table td[data-lit='true'] { color: var(--ivory); font-weight: 500; }
+.tiers-table thead th { padding: 0; }
+.tiers-table tfoot td { padding-block: 1.8rem 1.6rem; }
+.tiers-table .btn { width: 100%; padding-inline: 0.8rem; }
+
+.tiers-pick { position: relative; display: grid; gap: 0.5rem; width: 100%; text-align: left; padding: clamp(1.4rem, 2.4vw, 2.4rem) clamp(1rem, 1.8vw, 2rem); overflow: clip; isolation: isolate; border-radius: 4px 4px 0 0; }
+/* the slab of the chosen one is lit */
+.tiers-pick::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(255 196 104 / 0.5), rgb(252 178 78 / 0.5)), url('/stage/onyx.webp') 40% 45% / 1500px; clip-path: inset(100% 0 0 0); transition: clip-path 0.8s var(--ease); }
+.tiers-pick[aria-pressed='true']::before { clip-path: inset(0); }
+.tiers-pick[aria-pressed='true'] { color: #1c0d03; }
+.tiers-name { font-size: clamp(2.1rem, 3.9vw, 4.5rem); line-height: 1; transition: color 0.4s; }
+.tiers-line { font-weight: 500; }
+@media (hover: hover) { .tiers-pick:not([aria-pressed='true']):hover .tiers-name { color: var(--honey); } }
+.tiers-pick:focus-visible { outline-offset: -4px; }
+
+.tiers-picks { display: grid; }
+.tiers-picks > div + div { border-top: 1px solid var(--line); }
+.tiers-picks .tiers-pick { grid-template-columns: auto minmax(0, 1fr); align-items: end; padding: 1.05rem 1.1rem; border-radius: 4px; }
+.tiers-picks .tiers-name { font-size: clamp(2.3rem, 10.5vw, 4rem); }
+.tiers-picks .tiers-line { padding-bottom: 0.25rem; font-size: 0.9375rem; text-align: right; }
+.tiers-one { display: grid; gap: 1.6rem; padding-top: 2rem; animation: tiers-in 0.7s var(--ease); }
+@keyframes tiers-in { from { opacity: 0; translate: 0 1.2rem; } }
+.tiers-one dl { border-bottom: 1px solid var(--line); }
+.tiers-one dl > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 1rem; padding-block: 0.85rem; border-top: 1px solid var(--line); }
+.tiers-one dt { color: var(--sand); }
+.tiers-one dd { font-weight: 500; }

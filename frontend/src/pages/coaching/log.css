@@ -1,0 +1,24 @@
+.log { padding-block: 0 clamp(4rem, 8vw, 8rem); position: relative; margin-top: -9svh; background: none; }
+.log-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 1rem 3rem; }
+.log-head h2 { max-width: 6em; }
+.log-now { display: grid; gap: 0.4rem; justify-items: end; text-align: right; min-width: 17rem; }
+.log-kg { font-size: clamp(4rem, 9vw, 9.5rem); line-height: 0.95; }
+.log-kg small { font-size: 0.32em; font-weight: 300; color: var(--sand); }
+.log-plot { list-style: none; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(0.25rem, 0.8vw, 0.9rem); margin-top: clamp(2rem, 4vw, 4rem); }
+.log-plot li { display: grid; grid-template-rows: clamp(16rem, 48svh, 34rem) auto; gap: 0.7rem; justify-items: stretch; text-align: center; cursor: default; }
+.log-slab { position: relative; align-self: end; height: calc(10% + var(--h) * 90%); border-radius: 3px 3px 0 0; background: linear-gradient(#241912, #100b08); box-shadow: inset 0 1px 0 rgb(255 220 170 / 0.18); }
+.log-slab b { position: absolute; inset: 0; border-radius: inherit; background: url('/stage/onyx.webp') 0 60% / max(1300px, 96vw) auto; filter: brightness(1.16); opacity: 0; box-shadow: 0 0 44px rgb(255 150 40 / 0.4); transition: opacity 0.7s calc(var(--i) * 95ms), filter 0.4s; }
+.log-plot[data-seen='true'] b { opacity: 1; }
+.log-plot[data-seen='true'] [data-light='true'] b { opacity: 0.42; }
+.log-plot li:not([data-here='true']) b { filter: brightness(0.94) saturate(0.95); }
+.log-plot [data-here='true'] b { filter: brightness(1.34); }
+.log-week { color: var(--sand); }
+.log-plot [data-here='true'] .log-week { color: var(--ivory); font-weight: 600; }
+.log-foot { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.5rem 5rem; margin-top: clamp(2.5rem, 5vw, 5rem); }
+@media (max-width: 760px) {
+  .log-head { grid-template-columns: 1fr; }
+  .log-now { justify-items: start; text-align: left; }
+  .log-plot li { grid-template-rows: 44svh auto; }
+  .log-week { font-size: 0.8125rem; }
+  .log-foot { grid-template-columns: 1fr; }
+}

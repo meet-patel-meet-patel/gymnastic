@@ -1,0 +1,26 @@
+.coach { position: relative; padding-bottom: clamp(4rem, 7vw, 7rem); overflow: clip; }
+.coach-top { position: relative; min-height: 118svh; display: flex; align-items: center; isolation: isolate; }
+.coach-photo { position: absolute; inset: 0 0 0 30%; z-index: -1; overflow: clip; -webkit-mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.04) 7%, rgb(0 0 0 / 0.2) 17%, rgb(0 0 0 / 0.62) 31%, rgb(0 0 0 / 0.92) 42%, #000 50%), linear-gradient(transparent, #000 16%, #000 72%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.04) 7%, rgb(0 0 0 / 0.2) 17%, rgb(0 0 0 / 0.62) 31%, rgb(0 0 0 / 0.92) 42%, #000 50%), linear-gradient(transparent, #000 16%, #000 72%, transparent); mask-composite: intersect; }
+.coach-move { position: absolute; inset: -9% 0; }
+.coach-move .photo { width: 100%; height: 100%; aspect-ratio: auto !important; }
+.coach-words { display: grid; gap: 1.6rem; justify-items: start; }
+.coach-words h2 span { display: block; }
+.coach-words .lead { max-width: 23em; }
+
+/* twelve weeks as one line that lights up from the assessment to the second test */
+.coach-steps { --p: 0; position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--col); padding-top: 2.4rem; }
+.coach-steps::before, .coach-steps::after { content: ''; position: absolute; top: 0; left: var(--pad); right: var(--pad); height: 1px; background: var(--line); }
+.coach-steps::after { top: -1px; height: 3px; border-radius: 3px; background: url('/stage/onyx.webp') 40% 40% / 1200px; filter: brightness(1.3) drop-shadow(0 0 10px rgb(255 160 50 / 0.9)); transform: scaleX(var(--p)); transform-origin: 0 50%; }
+.coach-steps li { --on: clamp(0, var(--p) * 5.2 - var(--i) * 1.15, 1); opacity: calc(0.5 + var(--on) * 0.5); padding-right: 1.5rem; }
+.coach-when { margin: 0.35rem 0 0.7rem; color: var(--honey); }
+
+@media (max-width: 820px) {
+  .coach-top { min-height: 0; flex-direction: column; align-items: stretch; }
+  .coach-photo { position: relative; inset: auto; height: 78svh; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 58%, transparent); -webkit-mask-composite: source-over; mask-image: linear-gradient(transparent, #000 22%, #000 58%, transparent); mask-composite: add; }
+  .coach-words { margin-top: -26svh; position: relative; }
+  .coach-steps { grid-template-columns: 1fr; gap: 2.2rem; margin-top: 4rem; padding: 0.2rem var(--pad) 0 calc(var(--pad) + 1.6rem); }
+  .coach-steps::before { top: 0; bottom: 0; right: auto; width: 1px; height: auto; }
+  .coach-steps::after { top: 0; bottom: 0; left: calc(var(--pad) - 1px); right: auto; width: 3px; height: auto; transform: scaleY(var(--p)); transform-origin: 50% 0; }
+  .coach-steps li { padding: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .coach-steps li { opacity: 1; } .coach-steps::after { transform: none; } }

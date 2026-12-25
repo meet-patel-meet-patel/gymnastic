@@ -1,0 +1,43 @@
+.doors { position: relative; background: var(--night); }
+.doors-head { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--nav) + 1.5svh); pointer-events: none; }
+.doors-head h1 { font-weight: 400; font-size: clamp(2rem, 3.4vw, 3.6rem); text-shadow: 0 0 30px rgb(0 0 0 / 0.9), 0 0 8px rgb(0 0 0 / 0.6); }
+.doors-row { display: flex; height: 100svh; min-height: 34rem; list-style: none; gap: 3px; }
+.door-room { position: relative; flex: 1 1 0; min-width: 0; transition: flex-grow 1.1s var(--ease); }
+.door-room[data-open='true'] { flex-grow: 1.75; }
+.door-link { position: absolute; inset: 0; overflow: clip; display: flex; align-items: flex-end; isolation: isolate; clip-path: inset(100% 0 0 0); transition: clip-path 1.2s var(--ease) calc(0.1s + var(--i) * 0.13s); }
+.doors[data-ready='true'] .door-link { clip-path: inset(0); }
+.door-picture { position: absolute; inset: 0; z-index: -3; }
+.door-picture img { position: absolute; left: 50%; top: 50%; width: auto; max-width: none; height: 112%; translate: -50% calc(-50% + var(--at, 0) * -4%); transition: scale 1.6s var(--ease), filter 0.9s; }
+.door-link::before { content: ''; position: absolute; inset: 0; z-index: -2; background: linear-gradient(rgb(7 5 5 / 0.35), rgb(7 5 5 / 0) 30%), radial-gradient(ellipse 60% 34% at 50% 64%, rgb(7 5 5 / 0.35), transparent); }
+.door-person { position: absolute; z-index: -1; left: 50%; bottom: 2%; height: 78%; translate: -50% calc(var(--at, 0) * 5%); transition: scale 1.4s var(--ease); transform-origin: 50% 100%; }
+.door-person img { width: auto; max-width: none; height: 100%; }
+.door-room-strength .door-person { height: 83%; left: 55%; }
+.door-link::after { content: ''; position: absolute; inset: 45% 0 0; z-index: -1; background: linear-gradient(transparent, rgb(7 5 5 / 0.9) 82%); }
+.door-words { width: 100%; display: grid; padding: 0 clamp(1.25rem, 2.2vw, 2.4rem) clamp(1.5rem, 4.5svh, 3rem); }
+.door-name { font-size: clamp(2.6rem, 5vw, 5.6rem); line-height: 1; transition: color 0.5s; white-space: nowrap; }
+.door-line { margin-top: 0.6rem; max-width: 21em; color: var(--sand); min-height: 3.2em; }
+@media (hover: hover) {
+  .doors-row:not([data-open='none']) .door-room[data-open='false'] img { filter: brightness(0.5) saturate(0.7); }
+  .door-room[data-open='true'] .door-name { color: var(--lit); }
+  .door-room[data-open='true'] .door-picture img { scale: 1.06; }
+  .door-room[data-open='true'] .door-person { scale: 1.04; }
+}
+.door-link:focus-visible { outline-offset: -8px; }
+.door-room-conditioning .door-name { font-size: clamp(2.3rem, 4.5vw, 5rem); }
+
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .doors-head { top: calc(var(--nav) + 0.9rem); }
+  .doors-head h1 { font-size: 2.6rem; }
+  .doors-head h1 span { display: block; }
+  .doors-row { flex-direction: column; height: auto; gap: 0; }
+  .door-room, .door-room[data-open='true'] { flex: none; height: 82svh; }
+  .door-room:first-child { height: 100svh; }
+  .door-room + .door-room .door-link::before { background: linear-gradient(var(--night), rgb(7 5 5 / 0) 26%), radial-gradient(ellipse 60% 34% at 50% 64%, rgb(7 5 5 / 0.35), transparent); }
+  .door-link::after { background: linear-gradient(transparent, rgb(7 5 5 / 0.88) 70%, var(--night)); }
+  .door-picture img { height: 116%; }
+  .door-person { height: 82%; translate: -50% calc(var(--at, 0) * 9%); }
+  .door-room-strength .door-person { height: 76%; left: 56%; }
+  .door-room .door-name { font-size: clamp(3.2rem, 16.5vw, 6rem); }
+  .door-room-conditioning .door-name { font-size: clamp(2.8rem, 14.4vw, 5.4rem); }
+  .door-line { min-height: 0; }
+}
