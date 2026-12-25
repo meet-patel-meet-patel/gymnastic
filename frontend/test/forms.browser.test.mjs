@@ -588,6 +588,32 @@ test('every page opens with one h1, no errors and no sideways scrolling', async 
   }
 });
 
+test('text that waits for its turn is dimmed, but stays readable', async () => {
+  const dark = [];
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const page = await open('', { viewport });
+    for (const path of ['/club', '/training/strength', '/training/conditioning', '/training/recovery', '/coaching']) {
+      await page.goto(siteUrl + path);
+      await page.locator('.rules-text, .session-when, .method-when').first().waitFor({ state: 'attached' });
+      await page.waitForTimeout(900); // the fade of the first step
+      dark.push(...await page.evaluate(([where, night]) => {
+        const light = (rgb) => { const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        return [...document.querySelectorAll('.rules-list p, .session-phases li > *, .method-list li > *')].flatMap((el) => {
+          let seen = 1;
+          for (let e = el; e; e = e.parentElement) seen *= Number(getComputedStyle(e).opacity);
+          if (seen < 0.05) return []; // on a phone the other steps are not shown at all
+          const { color, fontSize } = getComputedStyle(el);
+          const rgb = color.match(/[\d.]+/g).slice(0, 3).map((v, i) => night[i] + (Number(v) - night[i]) * seen);
+          const contrast = (light(rgb) + 0.05) / (light(night) + 0.05);
+          return contrast < (parseFloat(fontSize) >= 24 ? 3 : 4.5) ? [`${where} .${el.className.split(' ').pop()} "${el.textContent.slice(0, 24)}": ${contrast.toFixed(2)}`] : [];
+        });
+      }, [`${path} at ${viewport.width}`, [7, 5, 5]]));
+    }
+    await page.context().close();
+  }
+  assert.deepEqual(dark, []);
+});
+
 /* without the 3D stage (reduced motion, no graphics chip) every page shows a photograph with the same big letters */
 
 const SCREENS = [[320, 568], [360, 800], [412, 1004], [540, 720], [768, 1024], [820, 1180], [1024, 768], [1040, 992], [1280, 720], [1280, 1024], [1440, 900], [2560, 1300], [844, 390]];

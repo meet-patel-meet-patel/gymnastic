@@ -3,6 +3,6 @@
 .rules-list { list-style: none; margin-top: clamp(1.5rem, 3vw, 3rem); }
 .rules-list li { --on: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); align-items: center; gap: 0.6rem 3rem; padding-block: clamp(0.9rem, 1.7vw, 1.8rem); }
 .rules-rule { font-size: clamp(2.5rem, 6.9vw, 7.4rem); line-height: 1.02; opacity: calc(0.5 + var(--on) * 0.5); text-shadow: 0 0 calc(var(--on) * 50px) rgb(255 170 70 / calc(var(--on) * 0.35)); }
-.rules-text { color: var(--sand); opacity: calc(0.64 + var(--on) * 0.36); }
+.rules-text { color: var(--sand); opacity: calc(0.7 + var(--on) * 0.3); }
 @media (max-width: 760px) { .rules-list li { grid-template-columns: 1fr; padding-block: 1.3rem; } }
 @media (prefers-reduced-motion: reduce) { .rules-rule, .rules-text { opacity: 1; text-shadow: none; } }
