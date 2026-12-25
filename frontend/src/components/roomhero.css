@@ -17,10 +17,10 @@
   .room-more { flex: none; max-width: 32rem; gap: 1.1rem; }
 }
 
-/* without the stage: the photograph of the room, and the letters filled with the same stone */
+/* without the stage: the photograph of the room, and the letters filled with the same stone. --n letters, each at most 0.48em wide, always fit between the margins */
 .room[data-stage='off'] { height: auto; }
 .room[data-stage='off']::after { height: 12svh; }
 .room[data-stage='off'] .room-view { position: relative; min-height: 100svh; height: auto; isolation: isolate; }
 .room[data-stage='off'] .room-text { padding-top: 60svh; }
-.room-letters { position: absolute; left: 0; right: 0; top: 30svh; text-align: center; font: 700 min(26vw, 34svh)/1 var(--display); color: transparent; background: url('/stage/onyx.webp') center / cover; -webkit-background-clip: text; background-clip: text; filter: brightness(1.2) drop-shadow(0 0 40px rgb(255 150 40 / 0.5)); }
+.room-letters { position: absolute; left: 0; right: 0; top: 30svh; text-align: center; white-space: nowrap; font: 700 min(26vw, 34svh, (100vw - 2 * var(--pad)) / (var(--n) * 0.48))/1 var(--display); color: transparent; background: url('/stage/onyx.webp') center / cover; -webkit-background-clip: text; background-clip: text; filter: brightness(1.2) drop-shadow(0 0 40px rgb(255 150 40 / 0.5)); }
 .room-letters:is([data-room='track'] *) { filter: hue-rotate(-34deg) saturate(1.7); }

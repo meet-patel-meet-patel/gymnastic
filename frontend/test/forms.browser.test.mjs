@@ -588,6 +588,55 @@ test('every page opens with one h1, no errors and no sideways scrolling', async 
   }
 });
 
+/* without the 3D stage (reduced motion, no graphics chip) every page shows a photograph with the same big letters */
+
+const SCREENS = [[320, 568], [360, 800], [412, 1004], [540, 720], [768, 1024], [820, 1180], [1024, 768], [1040, 992], [1280, 720], [1280, 1024], [1440, 900], [2560, 1300], [844, 390]];
+
+test('without the 3D stage, the big word of a page fits every screen', async () => {
+  const page = await open('', CALM);
+  const cut = [];
+  for (const path of ['/club', '/training/strength', '/training/conditioning', '/training/recovery', '/coaching', '/membership', '/contact', '/visit', '/apply?tier=performance', '/no-such-page']) {
+    await page.goto(siteUrl + path);
+    await page.locator('.room-letters, .formstage-letters').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of SCREENS) {
+      await page.setViewportSize({ width, height });
+      const over = await page.evaluate(async ([w, h]) => {
+        while (innerWidth !== w || innerHeight !== h) await new Promise(requestAnimationFrame);
+        // a fresh copy: the browser gives the old one its new size a few frames later
+        const letters = document.querySelector('.room-letters, .formstage-letters');
+        const copy = letters.parentElement.appendChild(letters.cloneNode(true));
+        const range = document.createRange();
+        range.selectNodeContents(copy);
+        const word = range.getBoundingClientRect();
+        const frame = letters.parentElement.getBoundingClientRect();
+        copy.remove();
+        return Math.round(Math.max(frame.left - word.left, word.right - frame.right));
+      }, [width, height]);
+      if (over > 0) cut.push(`${path} at ${width} x ${height}: ${over} px over the edge`);
+    }
+  }
+  assert.deepEqual(cut, []);
+});
+
+test('without the 3D stage, the letters in the first picture of the home page fit every screen', async () => {
+  const cut = [];
+  for (const [width, height] of SCREENS) {
+    const page = await open('/', { ...CALM, viewport: { width, height } });
+    const picture = page.locator('.still img').first();
+    await picture.waitFor();
+    // the letters run almost from edge to edge of the picture: it may lose a strip above or below, not at the sides
+    const lost = await picture.evaluate(async (img) => {
+      await img.decode();
+      const { width: w, height: h } = img.getBoundingClientRect();
+      return Math.max(0, 1 - w / h / (img.naturalWidth / img.naturalHeight));
+    });
+    if (lost > 0.035) cut.push(`${width} x ${height}: ${Math.round(lost * 100)} % of the width is lost`);
+    await page.context().close();
+  }
+  assert.deepEqual(cut, []);
+});
+
 test('the 3D stage starts, and the doors on it lead into the next room', async () => {
   // no graphics chip here: let Chrome calculate the picture, which the site itself would refuse because it is slow
   const slow = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
