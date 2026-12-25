@@ -20,11 +20,13 @@
 .session-wet i { height: 400%; }
 
 .session-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--col); }
-.session-phases li { --live: min(clamp(0, (var(--minute) - var(--from)) * 3 + 0.3, 1), clamp(0, (var(--to) - var(--minute)) * 3 + 1, 1)); opacity: calc(0.5 + var(--live) * 0.5); }
-.session-name { font-size: clamp(1.35rem, 2vw, 2rem); font-weight: 400; }
-.session-when { margin: 0.2rem 0 0.35rem; color: var(--lit); }
+/* --live is 1 for the part that is on now. The others are dimmed, but stay readable: 4.5:1, big words 3:1 */
+.session-phases li { --live: min(clamp(0, (var(--minute) - var(--from)) * 3 + 0.3, 1), clamp(0, (var(--to) - var(--minute)) * 3 + 1, 1)); }
+.session-phases li:first-child { --live: clamp(0, (var(--to) - var(--minute)) * 3 + 1, 1); }
+.session-name { font-size: clamp(1.5rem, 2vw, 2rem); font-weight: 400; opacity: calc(0.5 + var(--live) * 0.5); }
+.session-when { margin: 0.2rem 0 0.35rem; color: var(--lit); opacity: calc(0.82 + var(--live) * 0.18); }
 .session-note { margin-top: 1rem; }
-.session-phases .quiet { max-width: 24em; }
+.session-phases .quiet { max-width: 24em; opacity: calc(0.7 + var(--live) * 0.3); }
 
 @media (max-width: 760px) {
   .session-head h2 { font-size: 2.1rem; max-width: 7em; }
@@ -37,6 +39,6 @@
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .session .session-view { height: auto; min-height: 100svh; grid-template-rows: auto 46svh auto; }
-  .session-phases li { grid-area: auto; opacity: 1; }
+  .session-phases li { grid-area: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .session-phases li { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .session-phases li:nth-child(n) { --live: 1; opacity: 1; } }
