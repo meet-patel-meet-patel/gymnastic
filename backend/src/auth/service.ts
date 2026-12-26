@@ -28,7 +28,14 @@ export type LoginResult =
 
 const LOCK_AFTER = 10;
 const LOCK_MINUTES = 15;
+/** How soon after signing in a page may ask for the session cookie. */
+const KEEP_WITHIN_MS = 2 * 60_000;
+const SETUP_CODE_MIN = 16;
+/** A used setup code stays used. */
+const SETUP_CODE_SPENT_MS = 10 * 365 * 86_400_000;
 const GENERIC_LOGIN = 'The email or password is incorrect, or the account is temporarily locked.';
+
+const badPassword = (message: string, code = 'weak_password') => new AppError(422, code, message, { details: { fields: { password: message } } });
 
 const publicUser = (u: AdminUserRecord): SessionUser => ({ id: u.id, email: u.email, role: u.role, mfaEnabled: u.mfaEnabled });
 
@@ -231,13 +238,18 @@ export class AuthService {
   async refresh(raw: string, meta: RequestMeta): Promise<Session> {
     const { store, limits, env, keys } = this.ctx;
     const now = this.ctx.now();
-    await limits.consume('refresh_ip', meta.ipHash);
     const deny = (): never => {
       throw unauthorized('Your session has ended. Please sign in again.');
     };
 
+    // Only unknown tokens count against the address: a website that passes this route on under its
+    // own domain makes everyone arrive from one address, and guesses must not sign real people out.
     const tok = await store.sessions.findToken(sha256(raw));
-    if (!tok) return deny();
+    if (!tok) {
+      await limits.consume('refresh_ip', meta.ipHash);
+      return deny();
+    }
+    await limits.consume('refresh_session', tok.familyId);
     const family = await store.sessions.getFamily(tok.familyId);
     if (!family || family.revokedAt || family.absoluteExpiresAt <= now || tok.expiresAt <= now) return deny();
 
@@ -258,6 +270,21 @@ export class AuthService {
     return { accessToken, refreshToken, expiresIn: env.ACCESS_TOKEN_TTL_SEC, scope: 'full', user: publicUser(user) };
   }
 
+  /**
+   * The refresh token for the cookie of a website on another domain. Browsers refuse a cookie
+   * from this domain there, so the page signs in here and then asks through its own domain.
+   * Once per session and only right after signing in: an access token that leaks later cannot
+   * be turned into a session of two weeks.
+   */
+  async keepSession(sid: string, userId: string, meta: RequestMeta): Promise<string> {
+    const { store } = this.ctx;
+    const now = this.ctx.now();
+    const family = await store.sessions.getFamily(sid);
+    const fresh = !!family && now.getTime() - family.createdAt.getTime() < KEEP_WITHIN_MS;
+    if (!fresh || !(await store.idempotency.claim(`keep:${sid}`, now, 5 * KEEP_WITHIN_MS))) throw new AppError(409, 'session_kept', 'Sign in again to stay signed in on this device.');
+    return this.mintRefresh(userId, sid, meta, now);
+  }
+
   async logout(sid: string, meta: RequestMeta, actor?: { id: string; role: Role }): Promise<void> {
     await this.ctx.store.sessions.revokeFamily(sid, this.ctx.now(), 'logout');
     await audit(this.ctx, meta, 'auth.logout', 'ok', { actor });
@@ -272,7 +299,7 @@ export class AuthService {
   /* ------------------------------------------------------------ password */
 
   async changePassword(userId: string, current: string, next: string, meta: RequestMeta): Promise<void> {
-    const { store, limits, env } = this.ctx;
+    const { store, limits } = this.ctx;
     await limits.consume('password_change', userId);
     const user = await store.admins.findById(userId);
     if (!user) throw unauthorized();
@@ -280,14 +307,55 @@ export class AuthService {
       await audit(this.ctx, meta, 'auth.password_change', 'denied', { actor: { id: user.id, role: user.role } });
       throw new AppError(401, 'invalid_credentials', 'The current password is incorrect.');
     }
-    const problem = checkPasswordPolicy(next, { email: user.email });
-    if (problem) throw new AppError(422, 'weak_password', problem);
-    if (safeEqual(current, next)) throw new AppError(422, 'weak_password', 'Choose a password you have not used just now.');
-    if (env.HIBP_CHECK && (await isBreached(next))) throw new AppError(422, 'breached_password', 'That password appears in known data breaches. Choose another.');
+    if (safeEqual(current, next)) throw badPassword('Choose a password you have not used just now.');
+    await this.checkNewPassword(next, user.email);
 
     const now = this.ctx.now();
     await store.admins.patch(user.id, { passwordHash: await hashPassword(next), passwordChangedAt: now, failedLogins: 0, lockedUntil: undefined });
     await store.sessions.revokeUserFamilies(user.id, now, 'password_changed');
     await audit(this.ctx, meta, 'auth.password_change', 'ok', { actor: { id: user.id, role: user.role } });
+  }
+
+  private async checkNewPassword(password: string, email: string): Promise<void> {
+    const problem = checkPasswordPolicy(password, { email });
+    if (problem) throw badPassword(problem);
+    if (this.ctx.env.HIBP_CHECK && (await isBreached(password))) throw badPassword('That password appears in known data breaches. Choose another.', 'breached_password');
+  }
+
+  /* --------------------------------------------------------------- setup */
+
+  /**
+   * Make a staff account, or open an existing one again (new password, second step off, everyone
+   * signed out), with the code that the owner put on the server. Whoever can set the server's
+   * variables owns the data anyway; the code only saves them the command line. Each code works once.
+   */
+  async setup(code: string, emailRaw: string, password: string, role: Role, meta: RequestMeta): Promise<void> {
+    const { env, keys, limits, store } = this.ctx;
+    const secret = env.STAFF_SETUP_CODE ?? '';
+    if (secret.length < SETUP_CODE_MIN) throw new AppError(409, 'setup_closed', `The server has no setup code. Its owner sets one as STAFF_SETUP_CODE, with at least ${SETUP_CODE_MIN} characters.`);
+    await limits.guard('login_ip', meta.ipHash);
+    const refuse = async (): Promise<never> => {
+      await limits.fail('login_ip', meta.ipHash);
+      await audit(this.ctx, meta, 'auth.setup', 'denied');
+      throw new AppError(401, 'invalid_code', 'That setup code is wrong, or it was used before.');
+    };
+    if (!safeEqual(sha256(code.trim()), sha256(secret))) return refuse();
+
+    const email = emailRaw.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError(422, 'validation_failed', 'Please check the email address.', { details: { fields: { email: 'Enter an email address like name@example.com.' } } });
+    await this.checkNewPassword(password, email);
+
+    const now = this.ctx.now();
+    if (!(await store.idempotency.claim(`setup:${hmac(keys.hmac, 'setup', secret)}`, now, SETUP_CODE_SPENT_MS))) return refuse();
+    const passwordHash = await hashPassword(password);
+    const known = await store.admins.findByEmail(email);
+    const id = known?.id ?? publicId('adm');
+    if (known) {
+      await store.admins.patch(id, { passwordHash, passwordChangedAt: now, failedLogins: 0, lockedUntil: undefined, disabled: false, mfaEnabled: false, mfaSecretEnc: undefined, mfaPendingSecretEnc: undefined, mfaLastStep: undefined, recoveryHashes: [] });
+      await store.sessions.revokeUserFamilies(id, now, 'setup_code');
+    } else {
+      await store.admins.create({ id, email, passwordHash, role, disabled: false, failedLogins: 0, mfaEnabled: false, recoveryHashes: [], passwordChangedAt: now, createdAt: now });
+    }
+    await audit(this.ctx, meta, 'auth.setup', 'ok', { actor: { id, role: known?.role ?? role }, meta: { existing: !!known } });
   }
 }

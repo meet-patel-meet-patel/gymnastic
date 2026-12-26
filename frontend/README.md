@@ -5,7 +5,7 @@ React 19, Vite, TypeScript and plain CSS. No UI library.
     npm install
     npm run dev            # http://localhost:5173, talks to the backend in VITE_API_URL (.env)
     npm run build          # type check and production build into dist/
-    CHROME_PATH=/path/to/chrome npm run test:browser   # both forms against the real backend, and every page
+    CHROME_PATH=/path/to/chrome npm run test:browser   # both forms, every page and the admin panel, against the real backend
 
 ## Where to change things
 
@@ -45,6 +45,11 @@ into glowing dust when you scroll past.
 - `src/pages/<page>`: one folder per page, loaded only when it is opened.
 - `src/lib/api`: the client for the backend. It is a copy of `backend/client`; edit it there and copy it over (a test
   compares them).
+- `src/admin`: the admin panel at `/admin`, for the visit requests and applications. It is a program of its own with its own
+  plain look, built right after the site (`vite.config.ts`), so nothing in it changes what visitors load. `entries.ts`
+  holds its words, lists and steps, `cabinet.ts` what it has fetched. In development it is at `/admin/`, and
+  `npm run demo` in `backend/` gives it invented people. Security headers and the way for the session cookie are in
+  `vercel.json`: if the API moves, change its address there too.
 - `vite.config.ts` writes one HTML file per page with its own title and description, plus the sitemap.
 
 ## Pictures

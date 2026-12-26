@@ -28,6 +28,8 @@ What the service defends against, how, where in the code, and, just as important
 - **Brute force**: failed logins are limited per account (5 / 15 min) *and* per client (20 / 15 min); only failures count. A **database lock** (15 min after 10 consecutive failures) holds even if Redis is wiped or instances disagree. `src/auth/service.ts`, `src/security/limits.ts`
 - **Two-step sign-in**: TOTP (RFC 6238, SHA-1, 6 digits, ±1 step), verified against the RFC test vectors. A code works **once** (replay protection). 8 single-use recovery codes, stored as hashes. **Mandatory for staff in production**; until enrolled, a password yields a token scoped only to setup. Enrolment re-asks for the password; an enrolled account cannot be re-enrolled by a session. The TOTP secret is encrypted at rest. `src/auth/totp.ts`
 - **Sessions**: 15-minute access JWT (HS256, algorithm, issuer and audience pinned, so `alg: none`, key-confusion and cross-purpose tokens are refused) held in memory by the client; refresh token only in an `HttpOnly; Secure; SameSite=Strict` `__Host-` cookie, **rotated on every use**; presenting an already-used refresh token is treated as theft and **revokes the whole session family**; 14-day absolute limit however active. Every request re-checks that the session is live, the account enabled and the password unchanged since the token was issued, so logout, disablement and password change take effect immediately. The role comes from the database, never from the token. `src/auth/middleware.ts`, `src/auth/tokens.ts`
+- **First account and lost phones**: `POST /auth/setup` takes the code that the owner put on the server (`STAFF_SETUP_CODE`, at least 16 characters). Whoever can set the server's variables owns the data anyway, so this gives nobody new power. A code works **once**, wrong ones count as failed sign-ins, and every use is audited. `src/auth/service.ts`
+- **A website on another domain** (vercel.app and onrender.com here): browsers drop a `SameSite=Strict` cookie from the API's domain. The page signs in directly, so limits see the visitor's own address, and then asks for the cookie through three routes that its own domain passes on (`vercel.json`). `POST /auth/session` hands it out once per session, within 2 minutes after signing in, so a stolen access token cannot be turned into a long session.
 
 ### Authorisation
 - Two roles. Reviewers read and move applications through review. Only admins can erase data or read the audit trail. Every staff read and change of personal data is written to the audit log. `src/http/routes/admin.ts`
@@ -47,7 +49,7 @@ What the service defends against, how, where in the code, and, just as important
 - **The frontend must still render API text as text** (`textContent`, framework text bindings), never `innerHTML`. See `docs/frontend-integration.md`.
 
 ### Cross-site request forgery
-- Staff API calls use a bearer token that browsers do not attach on their own. The only cookie-driven routes (`/auth/refresh`, `/auth/logout`) require a whitelisted `Origin` **and** a custom `X-OSSA-CSRF` header (which a cross-site page cannot send without passing CORS), on top of `SameSite=Strict`.
+- Staff API calls use a bearer token that browsers do not attach on their own. The routes that set or use the cookie (`/auth/session`, `/auth/refresh`, `/auth/logout`) require a whitelisted `Origin` **and** a custom `X-OSSA-CSRF` header (which a cross-site page cannot send without passing CORS), on top of `SameSite=Strict`.
 - Any state-changing request carrying an `Origin` that is not on `CORS_ORIGINS` is refused before reaching a handler. CORS is an exact-match allowlist; `*` and `null` are rejected at startup.
 
 ### Phishing and impersonation
@@ -94,7 +96,7 @@ What the service defends against, how, where in the code, and, just as important
 | Code entry | client; application | 30 / 15 min; 20 / hour (and 5 per code) |
 | Staff login failures | client; account | 20 / 15 min; 5 / 15 min |
 | Second-factor failures | client; sign-in attempt | 20 / 15 min; 5 / 5 min |
-| Refresh | client | 60 / 15 min |
+| Refresh | session; client, for unknown tokens | 60 / 15 min each |
 | Password / MFA enrolment attempts | user | 5 / hour |
 | Staff API | user | 300 / 15 min |
 

@@ -220,9 +220,14 @@ export class OssaClient {
     return this.request('POST', `/api/v1/applications/${encodeURIComponent(app.applicationId)}/resend`, { body: { channel, verificationToken: app.verificationToken }, signal: o.signal, retry: false });
   }
 
+  /** Resolves once the API answers. Worth calling early: a host that sleeps when idle can need a minute. */
+  wake(): Promise<void> {
+    return this.request('GET', '/healthz').then(() => undefined);
+  }
+
   /* ---------------------------------------------------------------- plumbing */
 
-  protected async request<T>(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; retry?: boolean; minRetryMs?: number; credentials?: 'omit' | 'same-origin' | 'include' } = {}): Promise<T> {
+  protected async request<T>(method: string, path: string, o: { base?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; retry?: boolean; minRetryMs?: number; credentials?: 'omit' | 'same-origin' | 'include' } = {}): Promise<T> {
     const max = o.retry === false ? 0 : this.retries;
     const wakeBy = o.retry === false ? 0 : Date.now() + this.wakeMs;
     // Waiting for the host makes no sense when the visitor's own connection is down.
@@ -231,7 +236,7 @@ export class OssaClient {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
-        res = await this.f(this.base + path, {
+        res = await this.f((o.base ?? this.base) + path, {
           method,
           headers: { Accept: 'application/json', ...(o.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...o.headers },
           body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
@@ -273,11 +278,13 @@ export type SignInResult =
   | { status: 'mfa_required'; mfaToken: string }
   | { status: 'mfa_setup_required'; user: StaffUser };
 
+export type ApplicationStatus = 'pending_verification' | 'submitted' | 'in_review' | 'accepted' | 'waitlisted' | 'declined' | 'withdrawn' | 'expired';
+
 export interface AdminApplication {
   id: string;
   reference: string;
   kind: 'application' | 'viewing';
-  status: string;
+  status: ApplicationStatus;
   name: string;
   email: string;
   phone?: string;
@@ -315,54 +322,107 @@ export interface AdminVisit {
   reviewedBy?: string;
 }
 
+type Tally<S extends string> = Partial<Record<S, { count: number; changedAt: string }>>;
+/** How many requests stand at each status, and when one of them last changed. */
+export interface Overview {
+  visits: Tally<VisitStatus>;
+  applications: Tally<ApplicationStatus>;
+}
+
 const query = (q: object): string => {
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
   return qs ? `?${qs}` : '';
+};
+
+export interface OssaAdminClientOptions extends OssaClientOptions {
+  /**
+   * For a page on another domain than the API, where browsers refuse the API's cookie: the start of
+   * the addresses on the page's own domain ('' for the domain itself) that are passed on to the API's
+   * /api/v1/auth/session, /refresh and /logout. Everything else still goes straight to `baseUrl`, so
+   * the API sees who is calling.
+   */
+  sessionUrl?: string;
+}
+
+/** The refresh token works once: two tabs that send the same one look like a thief. So tabs take turns. */
+const takingTurns = <T>(run: () => Promise<T>): Promise<T> => {
+  const locks = (globalThis.navigator as { locks?: { request<R>(name: string, run: () => Promise<R>): Promise<R> } } | undefined)?.locks;
+  return locks ? locks.request('ossa-refresh', run) : run();
 };
 
 /**
  * Staff sign-in for the admin screens.
  *  - the access token lives in memory only (never localStorage: a script injected
  *    into the page could read it)
- *  - the refresh token is an HttpOnly cookie the browser sends by itself, so this
- *    client must be created with credentials: 'include' and the API must be on
- *    the same site (e.g. app.ossa.example and api.ossa.example)
+ *  - the refresh token is an HttpOnly cookie the browser sends by itself, so the API
+ *    must be on the same site (e.g. app.ossa.example and api.ossa.example), or
+ *    `sessionUrl` must be set
  *  - an expired access token is refreshed once, transparently, with concurrent
  *    callers sharing a single refresh
  */
 export class OssaAdminClient extends OssaClient {
   private access?: string;
   private refreshing?: Promise<boolean>;
-  private readonly csrf = { 'X-OSSA-CSRF': '1' };
+  private readonly sessionUrl?: string;
 
+  constructor(o: OssaAdminClientOptions) {
+    super(o);
+    this.sessionUrl = o.sessionUrl?.replace(/\/+$/, '');
+  }
+
+  private get cookies(): 'include' | 'omit' {
+    return this.sessionUrl === undefined ? 'include' : 'omit';
+  }
+  private get bearer() {
+    return { Authorization: `Bearer ${this.access ?? ''}` };
+  }
+
+  /** The routes that set, use or clear the cookie. Never repeated by itself: a refresh token works once. */
+  private session<T>(route: 'session' | 'refresh' | 'logout', headers?: Record<string, string>): Promise<T> {
+    return this.request<T>('POST', `/api/v1/auth/${route}`, { base: this.sessionUrl, headers: { 'X-OSSA-CSRF': '1', ...headers }, credentials: 'include', retry: false });
+  }
+
+  /** Waits first until the server is up, like everything here that must not be sent twice. */
   async signIn(email: string, password: string): Promise<SignInResult> {
-    const r = await this.request<{ status: SignInResult['status']; accessToken?: string; mfaToken?: string; user?: StaffUser }>('POST', '/api/v1/auth/login', { body: { email, password }, credentials: 'include', retry: false });
+    await this.wake();
+    const r = await this.request<{ status: SignInResult['status']; accessToken?: string; mfaToken?: string; user?: StaffUser }>('POST', '/api/v1/auth/login', { body: { email, password }, credentials: this.cookies, retry: false });
     return this.adopt(r);
   }
 
   async submitSecondFactor(mfaToken: string, code: string): Promise<SignInResult> {
-    const r = await this.request<{ status: 'ok'; accessToken: string; user: StaffUser }>('POST', '/api/v1/auth/mfa/verify', { body: { mfaToken, code }, credentials: 'include', retry: false });
+    const r = await this.request<{ status: 'ok'; accessToken: string; user: StaffUser }>('POST', '/api/v1/auth/mfa/verify', { body: { mfaToken, code }, credentials: this.cookies, retry: false });
     return this.adopt(r);
   }
 
-  private adopt(r: { status: SignInResult['status']; accessToken?: string; mfaToken?: string; user?: StaffUser }): SignInResult {
+  private async adopt(r: { status: SignInResult['status']; accessToken?: string; mfaToken?: string; user?: StaffUser }): Promise<SignInResult> {
     if (r.status === 'mfa_required') return { status: 'mfa_required', mfaToken: r.mfaToken! };
     this.access = r.accessToken;
+    // Without the cookie the person is signed in all the same, only not beyond this page.
+    if (r.status === 'ok' && this.sessionUrl !== undefined) await this.session('session', this.bearer).catch(() => undefined);
     return { status: r.status as 'ok' | 'mfa_setup_required', user: r.user! } as SignInResult;
   }
 
-  /** Try to resume from the refresh cookie (call on page load). */
+  /** Make an account with the code that the owner put on the server, or give an existing one a new password. Sign in afterwards. */
+  async setUp(input: { code: string; email: string; password: string; role?: StaffUser['role'] }): Promise<void> {
+    await this.wake();
+    await this.request<void>('POST', '/api/v1/auth/setup', { body: input, retry: false });
+  }
+
+  /** Go on with the session of this browser (call on page load). False: nobody is signed in. Rejects when the server cannot be asked. */
   async resume(): Promise<boolean> {
+    await this.wake();
     return this.refresh();
   }
 
+  /** False only when the server says that the session is over. Trouble on the way there rejects, and leaves the session alone. */
   private refresh(): Promise<boolean> {
-    this.refreshing ??= this.request<{ accessToken: string }>('POST', '/api/v1/auth/refresh', { headers: this.csrf, credentials: 'include', retry: false }).then(
+    this.refreshing ??= takingTurns(() => this.session<{ accessToken: string }>('refresh')).then(
       (r) => {
         this.access = r.accessToken;
         return true;
       },
-      () => {
+      (e: unknown) => {
+        if (!(e instanceof OssaApiError) || e.status !== 401) throw e;
         this.access = undefined;
         return false;
       },
@@ -372,17 +432,20 @@ export class OssaAdminClient extends OssaClient {
     return this.refreshing;
   }
 
+  /** Rejects when the server was not reached: this browser is then still signed in. */
   async signOut(): Promise<void> {
+    await this.wake();
+    await this.session('logout');
     this.access = undefined;
-    await this.request('POST', '/api/v1/auth/logout', { headers: this.csrf, credentials: 'include', retry: false }).catch(() => undefined);
   }
 
   private async authed<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const go = () => this.request<T>(method, path, { body, headers: { Authorization: `Bearer ${this.access ?? ''}` }, credentials: 'include' });
+    const go = () => this.request<T>(method, path, { body, headers: this.bearer, credentials: this.cookies });
     try {
       return await go();
     } catch (e) {
-      if (e instanceof OssaApiError && e.status === 401 && (await this.refresh())) return go();
+      // `unauthenticated` only: a wrong password or code is a 401 too
+      if (e instanceof OssaApiError && e.code === 'unauthenticated' && (await this.refresh())) return go();
       throw e;
     }
   }
@@ -392,15 +455,19 @@ export class OssaAdminClient extends OssaClient {
   activateMfa = (code: string) => this.authed<{ recoveryCodes: string[] }>('POST', '/api/v1/auth/mfa/activate', { code });
   changePassword = (current: string, next: string) => this.authed<void>('POST', '/api/v1/auth/password', { current, next });
 
-  listApplications = (q: { status?: string; kind?: string; email?: string; reference?: string; limit?: number; cursor?: string } = {}) =>
+  overview = () => this.authed<Overview>('GET', '/api/v1/admin/overview');
+
+  listApplications = (q: { status?: ApplicationStatus; kind?: AdminApplication['kind']; email?: string; reference?: string; limit?: number; cursor?: string } = {}) =>
     this.authed<{ items: AdminApplication[]; nextCursor?: string }>('GET', `/api/v1/admin/applications${query(q)}`);
   getApplication = (id: string) => this.authed<AdminApplication>('GET', `/api/v1/admin/applications/${encodeURIComponent(id)}`);
-  setStatus = (id: string, status: string, note?: string) => this.authed<AdminApplication>('PATCH', `/api/v1/admin/applications/${encodeURIComponent(id)}`, { status, note });
+  setStatus = (id: string, status: ApplicationStatus, note?: string) => this.authed<AdminApplication>('PATCH', `/api/v1/admin/applications/${encodeURIComponent(id)}`, { status, note });
+  addNote = (id: string, note: string) => this.authed<AdminApplication>('PATCH', `/api/v1/admin/applications/${encodeURIComponent(id)}`, { note });
   erase = (id: string) => this.authed<void>('DELETE', `/api/v1/admin/applications/${encodeURIComponent(id)}`);
 
   listVisits = (q: { status?: VisitStatus; day?: string; email?: string; reference?: string; limit?: number; cursor?: string } = {}) =>
     this.authed<{ items: AdminVisit[]; nextCursor?: string }>('GET', `/api/v1/admin/visits${query(q)}`);
   getVisit = (id: string) => this.authed<AdminVisit>('GET', `/api/v1/admin/visits/${encodeURIComponent(id)}`);
   setVisitStatus = (id: string, status: VisitStatus, note?: string) => this.authed<AdminVisit>('PATCH', `/api/v1/admin/visits/${encodeURIComponent(id)}`, { status, note });
+  addVisitNote = (id: string, note: string) => this.authed<AdminVisit>('PATCH', `/api/v1/admin/visits/${encodeURIComponent(id)}`, { note });
   eraseVisit = (id: string) => this.authed<void>('DELETE', `/api/v1/admin/visits/${encodeURIComponent(id)}`);
 }

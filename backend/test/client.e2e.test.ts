@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { OssaAdminClient, OssaApiError, OssaClient, type VisitInput } from '../client/ossa-api.js';
 import { cooldown, debounce, singleFlight } from '../client/debounce.js';
-import { ORIGIN, applicationBody, createStaff, harness, visitBody, type HarnessOptions } from './helpers.js';
+import { ORIGIN, STRONG_PASSWORD, applicationBody, applyAndVerify, createStaff, harness, requestVisit, visitBody, type HarnessOptions } from './helpers.js';
 
 let server: Server;
 let base: string;
@@ -289,12 +289,133 @@ describe('OssaAdminClient', () => {
     expect(await new OssaAdminClient({ baseUrl: base, fetch: f }).resume()).toBe(false);
   });
 
+  it('does not take a wrong password for an ended session', async () => {
+    const staff = await createStaff(h);
+    const calls: string[] = [];
+    const admin = new OssaAdminClient({ baseUrl: base, fetch: browserFetch((u) => void calls.push(new URL(u).pathname)) });
+    await admin.signIn(staff.email, staff.password);
+    const err = (await admin.changePassword('wrong-password-123', 'Copper-Lantern-8841?').catch((e: unknown) => e)) as OssaApiError;
+    expect(err.code).toBe('invalid_credentials');
+    expect(calls.filter((c) => c.endsWith('/password'))).toHaveLength(1);
+    expect(calls.some((c) => c.endsWith('/refresh'))).toBe(false);
+  });
+
+  it('makes an account with the code of the owner, and adds notes', async () => {
+    const own = harness({ env: { STAFF_SETUP_CODE: 'a lamp behind every onyx slab', REQUIRE_PHONE_VERIFICATION: 'false' } });
+    const at = createServer(own.app);
+    await new Promise<void>((r) => at.listen(0, '127.0.0.1', r));
+    const admin = new OssaAdminClient({ baseUrl: `http://127.0.0.1:${(at.address() as AddressInfo).port}`, fetch: browserFetch() });
+    await admin.setUp({ code: 'a lamp behind every onyx slab', email: 'owner@meet.example', password: STRONG_PASSWORD });
+    expect((await admin.signIn('owner@meet.example', STRONG_PASSWORD)).status).toBe('ok');
+    await requestVisit(own, visitBody(own));
+    const [visit] = (await admin.listVisits()).items;
+    expect((await admin.addVisitNote(visit!.id, 'Brings a friend')).notes).toContain('Brings a friend');
+    const { applicationId } = await applyAndVerify(own, applicationBody({ phone: undefined }));
+    expect((await admin.addNote(applicationId, 'Called back')).notes).toContain('Called back');
+    await new Promise<void>((r) => at.close(() => r()));
+  });
+
   it('shows a plain error for wrong credentials', async () => {
     const staff = await createStaff(h);
     const admin = new OssaAdminClient({ baseUrl: base, fetch: browserFetch() });
     const err = (await admin.signIn(staff.email, 'wrong-password-123').catch((e: unknown) => e)) as OssaApiError;
     expect(err.status).toBe(401);
     expect(err.code).toBe('invalid_credentials');
+  });
+});
+
+/**
+ * The live site: the page is on one domain, the API on another, and the page's own domain passes
+ * three addresses on. This stand-in for a browser keeps cookies per host, and refuses the ones
+ * that a foreign host sends along with its answers.
+ */
+describe('OssaAdminClient on another domain than the API', () => {
+  let down: false | 'network' | 429 = false;
+  /** So many requests are turned away before the server is up. */
+  let asleep = 0;
+  function browser() {
+    const jar = new Map<string, string>();
+    const calls: string[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      const { hostname, pathname } = new URL(url);
+      calls.push(`${hostname} ${pathname.split('/').pop()}`);
+      if (asleep > 0 && asleep--) throw new TypeError('Failed to fetch');
+      if (pathname.endsWith('/refresh') && down === 'network') throw new TypeError('Failed to fetch');
+      if (pathname.endsWith('/refresh') && down) return Response.json({ error: { code: 'rate_limited', message: 'Too many requests.' } }, { status: 429 });
+      const headers = new Headers(init?.headers);
+      headers.set('Origin', ORIGIN);
+      const own = hostname === 'localhost';
+      if (own && init?.credentials === 'include' && jar.has(hostname)) headers.set('Cookie', jar.get(hostname)!);
+      const res = await fetch(url, { ...init, headers });
+      if (own) for (const c of res.headers.getSetCookie()) (/=;/.test(c) ? jar.delete(hostname) : jar.set(hostname, c.split(';')[0]!));
+      return res;
+    }) as typeof fetch;
+    return { calls, jar, page: () => new OssaAdminClient({ baseUrl: base, sessionUrl: base.replace('127.0.0.1', 'localhost'), fetch: f }) };
+  }
+  afterEach(() => {
+    down = false;
+    asleep = 0;
+    vi.unstubAllGlobals();
+  });
+
+  it('signs in at the API itself, and stays signed in through its own domain', async () => {
+    const staff = await createStaff(h);
+    const b = browser();
+    const first = b.page();
+    await first.signIn(staff.email, staff.password);
+    expect(b.calls).toEqual(['127.0.0.1 healthz', '127.0.0.1 login', 'localhost session']);
+    const reloaded = b.page();
+    expect(await reloaded.resume()).toBe(true);
+    expect((await reloaded.me()).user.email).toBe(staff.email);
+    h.clock.now += 16 * 60_000;
+    expect((await reloaded.me()).user.email).toBe(staff.email);
+    expect(b.calls.filter((c) => /refresh|logout/.test(c)).every((c) => c.startsWith('localhost'))).toBe(true);
+    await reloaded.signOut();
+    expect(b.jar.size).toBe(0);
+    expect(await b.page().resume()).toBe(false);
+  });
+
+  it('waits for a sleeping server before it signs in or out, and sends each of them once', async () => {
+    const staff = await createStaff(h);
+    const b = browser();
+    const page = b.page();
+    asleep = 2;
+    await page.signIn(staff.email, staff.password);
+    asleep = 2;
+    await page.signOut();
+    expect(b.calls.filter((c) => !c.endsWith('healthz'))).toEqual(['127.0.0.1 login', 'localhost session', 'localhost logout']);
+    expect(b.jar.size).toBe(0);
+  });
+
+  it('does not take a server that cannot answer for the end of the session', async () => {
+    const staff = await createStaff(h);
+    const b = browser();
+    const page = b.page();
+    await page.signIn(staff.email, staff.password);
+    h.clock.now += 16 * 60_000;
+    for (const trouble of ['network', 429] as const) {
+      down = trouble;
+      expect(((await b.page().resume().catch((e: unknown) => e)) as OssaApiError).code).toBe(trouble === 429 ? 'rate_limited' : 'network');
+      expect(((await page.me().catch((e: unknown) => e)) as OssaApiError).code).toBe(trouble === 429 ? 'rate_limited' : 'network');
+    }
+    down = false;
+    expect((await page.me()).user.email).toBe(staff.email);
+  });
+
+  it('two tabs that open at the same moment do not sign each other out', async () => {
+    let turn: Promise<unknown> = Promise.resolve(); // the browser's lock, which Node does not have yet
+    vi.stubGlobal('navigator', { onLine: true, locks: { request: (_: string, run: () => Promise<unknown>) => (turn = turn.then(run, run)) } });
+    const staff = await createStaff(h);
+    const b = browser();
+    await b.page().signIn(staff.email, staff.password);
+    const tabs = [b.page(), b.page(), b.page()];
+    expect(await Promise.all(tabs.map((t) => t.resume()))).toEqual([true, true, true]);
+    for (const t of tabs) expect((await t.me()).user.email).toBe(staff.email);
+  });
+
+  it('says so when signing out did not reach the server', async () => {
+    const page = new OssaAdminClient({ baseUrl: base, sessionUrl: 'http://localhost:9', fetch: (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch });
+    await expect(page.signOut()).rejects.toMatchObject({ code: 'network' });
   });
 });
 

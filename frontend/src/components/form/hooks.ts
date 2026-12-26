@@ -30,7 +30,6 @@ export function useShow() {
   return useCallback(
     (el: HTMLElement | null | undefined, { around = el, offset = 104 }: { around?: Element | null; offset?: number } = {}) => {
       if (!el) return;
-      lenis.current?.resize(); // the page may have changed its height a moment ago
       el.focus({ preventScroll: true });
       showElement(lenis.current, around ?? el, { offset });
     },
@@ -45,7 +44,6 @@ export function useTakeOver() {
   return useCallback(
     (heading: HTMLElement | null) => {
       if (!heading) return;
-      lenis.current?.resize();
       jumpTo(lenis.current, 0);
       heading.focus({ preventScroll: true });
       // on a very low screen the heading can still be further down

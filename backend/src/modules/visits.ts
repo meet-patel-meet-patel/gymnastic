@@ -17,12 +17,13 @@ export interface VisitResponse {
   reference: string;
 }
 
+/** Every step can be taken back: a wrong tap at the front desk must not be final. */
 export const VISIT_TRANSITIONS: Record<VisitStatus, VisitStatus[]> = {
   requested: ['confirmed', 'declined', 'cancelled'],
   confirmed: ['requested', 'completed', 'cancelled'],
   declined: ['requested'],
-  completed: [],
-  cancelled: [],
+  completed: ['confirmed'],
+  cancelled: ['requested', 'confirmed'],
 };
 
 /**
@@ -169,13 +170,14 @@ export class AdminVisits {
     return visitView(this.ctx, v);
   }
 
-  async setStatus(id: string, status: VisitStatus, note: string | undefined, actor: { id: string; role: Role }) {
+  /** A new status, a note for the team, or both. */
+  async update(id: string, status: VisitStatus | undefined, note: string | undefined, actor: { id: string; role: Role }) {
     const { store, cipher } = this.ctx;
     const v = await store.visits.get(id);
     if (!v) throw notFound('No such visit request.');
-    if (!VISIT_TRANSITIONS[v.status].includes(status)) throw new AppError(409, 'bad_transition', `A visit that is ${v.status} cannot become ${status}.`);
+    if (status && !VISIT_TRANSITIONS[v.status].includes(status)) throw new AppError(409, 'bad_transition', `A visit that is ${v.status} cannot become ${status}.`);
     const now = this.ctx.now();
-    const patch: Partial<VisitRecord> = { status, reviewedAt: now, reviewedBy: actor.id, updatedAt: now };
+    const patch: Partial<VisitRecord> = { ...(status && { status, reviewedAt: now, reviewedBy: actor.id }), updatedAt: now };
     if (note) {
       const prior = v.notesEnc ? cipher.decrypt(v.notesEnc, `${id}:notes`) + '\n' : '';
       patch.notesEnc = cipher.encrypt(`${prior}${now.toISOString().slice(0, 10)}: ${note}`.slice(-4000), `${id}:notes`);

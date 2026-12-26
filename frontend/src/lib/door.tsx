@@ -107,6 +107,9 @@ const saved: Record<string, number> = (() => {
   }
 })();
 
+/** The visit to a page (its key in the history) that is on the screen now. */
+let here = '';
+
 /**
  * Sits next to the page inside its Suspense boundary, so it runs when the page is
  * really there. Puts the scroll in the right place (where you left it for back and
@@ -121,6 +124,7 @@ export function Arrive() {
   const first = useRef(true);
 
   useLayoutEffect(() => {
+    here = location.key; // first of all: the jump below must not be noted for the page that was left
     const route = findRoute(location.pathname);
     if (route) {
       document.title = route.title;
@@ -143,9 +147,8 @@ export function Arrive() {
   }, [location.key, location.pathname]);
 
   useEffect(() => {
-    const key = location.key;
     const note = () => {
-      saved[key] = Math.round(window.scrollY);
+      saved[here] = Math.round(window.scrollY);
     };
     const store = () => {
       try {
@@ -160,7 +163,7 @@ export function Arrive() {
       window.removeEventListener('scroll', note);
       window.removeEventListener('pagehide', store);
     };
-  }, [location.key]);
+  }, []);
   return null;
 }
 

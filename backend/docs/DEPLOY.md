@@ -63,9 +63,12 @@ server {
 ```
 Behind a CDN as well (two hops), set `TRUST_PROXY=2` and make sure the CDN overwrites `X-Forwarded-For` itself.
 
-Put the API on the **same site** as the website (for example `ossa.example` and `api.ossa.example`) so the `SameSite=Strict` refresh cookie is sent. If it must be a different site, proxy `/api` under the website's own origin instead.
+Put the API on the **same site** as the website (for example `ossa.example` and `api.ossa.example`) so the `SameSite=Strict` refresh cookie is sent. If it must be a different site, let the website's domain pass on the three routes that deal with the cookie, as `frontend/vercel.json` does.
 
 ## 3. Create the first staff account
+Without a command line (Render's free plan has none): set `STAFF_SETUP_CODE` on the server to a text of at least 16 characters that nobody can guess, open `/admin` on the website and choose **Use a setup code**. Each code works once. A new one makes the next account, or gives somebody who lost the password or the phone a new start.
+
+With a command line:
 ```bash
 DATA_STORE=mongo MONGO_URI=… npm run create-admin -- --email you@ossa.example --role admin
 ```

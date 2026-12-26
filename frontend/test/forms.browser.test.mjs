@@ -9,62 +9,20 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { after, afterEach, before, beforeEach, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { build, preview } from 'vite';
+import { afterEach, before, beforeEach, test } from 'node:test';
+import { chrome, freePort, root, serve, until } from './site.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const CALM = { reducedMotion: 'reduce' };
 
-const outDirs = [];
-const sites = [];
 let siteUrl, apiPort, api, browser, printed;
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-
-async function until(what, check, ms = 12_000) {
-  const end = Date.now() + ms;
-  for (;;) {
-    const found = await check();
-    if (found) return found;
-    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
-/** Build the site for this backend ('' for none) and serve it. */
-async function serve(backend) {
-  const outDir = await mkdtemp(join(tmpdir(), 'site-'));
-  outDirs.push(outDir);
-  process.env.VITE_API_URL = backend; // wins over .env.production
-  await build({ root, logLevel: 'error', build: { outDir, emptyOutDir: true } });
-  const site = await preview({ root, logLevel: 'error', build: { outDir }, preview: { host: '127.0.0.1', port: await freePort() } });
-  sites.push(site);
-  return `http://127.0.0.1:${site.httpServer.address().port}`;
-}
 
 before(async () => {
   apiPort = await freePort();
   siteUrl = await serve(`http://127.0.0.1:${apiPort}`);
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
-});
-
-after(async () => {
-  await browser?.close();
-  for (const site of sites) await site.close();
-  for (const dir of outDirs) await rm(dir, { recursive: true, force: true });
+  browser = await chrome();
 });
 
 const running = () => api && api.exitCode === null && api.signalCode === null;
@@ -169,7 +127,7 @@ async function assertShown(page, target, what) {
       const bar = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
       return r.top >= bar && r.bottom <= innerHeight;
     }), 4000);
-  assert.ok(await target.evaluate((el) => el === document.activeElement), `${what} has the focus`);
+  await until(`${what} to have the focus`, () => target.evaluate((el) => el === document.activeElement), 2000);
 }
 
 /** Scrolled so that this element starts near the top of the window. */
@@ -519,6 +477,30 @@ test('links to sections of the old one-page site lead to the pages that took ove
   await assertAtTop(page, '#join');
 });
 
+test('a link to a section and the way back find their place, on a slow device too', async () => {
+  for (const options of [{}, CALM, PHONE]) {
+    const page = await open('', options);
+    // the page learns late that it has grown longer than the screen
+    await page.addInitScript(() => {
+      window.ResizeObserver = class extends ResizeObserver {
+        constructor(tell) {
+          super((...news) => setTimeout(() => tell(...news), 3000));
+        }
+      };
+    });
+    await page.goto(`${siteUrl}/membership#join`);
+    await assertAtTop(page, '#join');
+    await page.waitForTimeout(500); // it settles once more
+    const at = await page.evaluate(() => scrollY);
+    await page.locator('header a[href="/visit"]').first().dispatchEvent('click'); // a real click would scroll to the link first
+    await assertAddress(page, '/visit');
+    await until('the top of the next page', () => page.evaluate(() => scrollY === 0));
+    await page.goBack();
+    await assertAddress(page, '/membership#join');
+    await until(`the place where the visitor left, ${at}`, async () => Math.abs((await page.evaluate(() => scrollY)) - at) < 3, 6000);
+  }
+});
+
 test('requests to see the club have moved from /apply to /visit', async () => {
   const page = await open('/apply?intent=viewing');
   await assertAddress(page, '/visit');
@@ -665,7 +647,7 @@ test('without the 3D stage, the letters in the first picture of the home page fi
 
 test('the 3D stage starts, and the doors on it lead into the next room', async () => {
   // no graphics chip here: let Chrome calculate the picture, which the site itself would refuse because it is slow
-  const slow = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const slow = await chrome(['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']);
   try {
     const page = await slow.newPage({ viewport: { width: 900, height: 640 } });
     const said = [];

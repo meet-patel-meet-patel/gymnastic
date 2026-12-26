@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../../auth/middleware.js';
 import type { Ctx } from '../../context.js';
@@ -35,9 +35,15 @@ const visitListSchema = z
     cursor: z.string().max(300).optional(),
   })
   .strict();
-const visitPatchSchema = z.object({ status: visitStatusSchema, note: z.string().max(500).optional() }).strict();
 
-const patchSchema = z.object({ status: z.enum(['in_review', 'submitted', 'accepted', 'waitlisted', 'declined', 'withdrawn']), note: z.string().max(500).optional() }).strict();
+/** A new status, a note for the team, or both. */
+const change = <T extends z.ZodType>(status: T) =>
+  z
+    .object({ status: status.optional(), note: z.string().max(500).transform((s) => cleanText(s, { max: 500 }) || undefined).optional() })
+    .strict()
+    .refine((b) => b.status || b.note, { path: ['note'], message: 'Write a note, or choose a status.' });
+const visitPatchSchema = change(visitStatusSchema);
+const patchSchema = change(z.enum(['in_review', 'submitted', 'accepted', 'waitlisted', 'declined', 'withdrawn']));
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const r = schema.safeParse(input ?? {});
@@ -50,6 +56,18 @@ export function adminRoutes(ctx: Ctx, apps: AdminApplications, visits: AdminVisi
   const r = Router();
   r.use(requireAuth(ctx), requireRole('admin', 'reviewer'));
   const actor = (req: Express.Request) => ({ id: req.auth!.userId, role: req.auth!.role });
+  /** Make a change, answer with the result, and record the attempt either way. */
+  const audited = async (req: Request, targetType: 'application' | 'visit', targetId: string, to: string | undefined, res: Response, go: () => Promise<object>) => {
+    const record = (outcome: 'ok' | 'denied') => audit(ctx, metaOf(req), `${targetType}.${to ? 'status' : 'note'}`, outcome, { actor: actor(req), targetType, targetId, ...(to && { meta: { to } }) });
+    try {
+      const view = await go();
+      await record('ok');
+      res.json(view);
+    } catch (e) {
+      await record('denied');
+      throw e;
+    }
+  };
 
   r.get(
     '/applications',
@@ -86,16 +104,8 @@ export function adminRoutes(ctx: Ctx, apps: AdminApplications, visits: AdminVisi
     handle(async (req, res) => {
       const id = String(req.params.id);
       if (!ID_RE.test(id)) throw new AppError(404, 'not_found', 'No such application.');
-      const body = parse(patchSchema, req.body);
-      const note = body.note ? cleanText(body.note, { max: 500 }) || undefined : undefined;
-      try {
-        const view = await apps.setStatus(id, body.status, note, actor(req));
-        await audit(ctx, metaOf(req), 'application.status', 'ok', { actor: actor(req), targetType: 'application', targetId: id, meta: { to: body.status } });
-        res.json(view);
-      } catch (e) {
-        await audit(ctx, metaOf(req), 'application.status', 'denied', { actor: actor(req), targetType: 'application', targetId: id, meta: { to: body.status } });
-        throw e;
-      }
+      const { status, note } = parse(patchSchema, req.body);
+      await audited(req, 'application', id, status, res, () => apps.update(id, status, note, actor(req)));
     }),
   );
 
@@ -150,17 +160,8 @@ export function adminRoutes(ctx: Ctx, apps: AdminApplications, visits: AdminVisi
     '/visits/:id',
     handle(async (req, res) => {
       const id = visitId(req);
-      const body = parse(visitPatchSchema, req.body);
-      const note = body.note ? cleanText(body.note, { max: 500 }) || undefined : undefined;
-      const entry = { actor: actor(req), targetType: 'visit', targetId: id, meta: { to: body.status } };
-      try {
-        const view = await visits.setStatus(id, body.status, note, actor(req));
-        await audit(ctx, metaOf(req), 'visit.status', 'ok', entry);
-        res.json(view);
-      } catch (e) {
-        await audit(ctx, metaOf(req), 'visit.status', 'denied', entry);
-        throw e;
-      }
+      const { status, note } = parse(visitPatchSchema, req.body);
+      await audited(req, 'visit', id, status, res, () => visits.update(id, status, note, actor(req)));
     }),
   );
 
@@ -172,6 +173,15 @@ export function adminRoutes(ctx: Ctx, apps: AdminApplications, visits: AdminVisi
       await visits.erase(id);
       await audit(ctx, metaOf(req), 'visit.erase', 'ok', { actor: actor(req), targetType: 'visit', targetId: id });
       res.status(204).end();
+    }),
+  );
+
+  /** Numbers only, no personal data, so it is not audited: the staff page asks every minute whether something is new. */
+  r.get(
+    '/overview',
+    handle(async (_req, res) => {
+      const [visits, applications] = await Promise.all([ctx.store.visits.tally(), ctx.store.applications.tally()]);
+      res.json({ visits, applications });
     }),
   );
 

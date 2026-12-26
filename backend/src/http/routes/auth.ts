@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { CookieOptions } from 'express';
 import { requireAuth } from '../../auth/middleware.js';
@@ -13,6 +13,7 @@ const mfaSchema = z.object({ mfaToken: z.string().min(20).max(1024), code: z.str
 const passwordSchema = z.object({ current: z.string().min(1).max(128), next: z.string().min(1).max(128) }).strict();
 const enrolSchema = z.object({ password: z.string().min(1).max(128) }).strict();
 const activateSchema = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
+const setupSchema = z.object({ code: z.string().min(1).max(200), email: z.string().min(1).max(254), password: z.string().min(1).max(128), role: z.enum(['admin', 'reviewer']).default('admin') }).strict();
 
 function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body ?? {});
@@ -23,18 +24,18 @@ function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
 export function authRoutes(ctx: Ctx, auth: AuthService): Router {
   const r = Router();
   const cookieName = ctx.env.isProd ? '__Host-ossa_rt' : 'ossa_rt';
-  const base: CookieOptions = { httpOnly: true, secure: ctx.env.isProd, sameSite: 'strict', path: '/' };
+  const base = (req: Request): CookieOptions => ({ httpOnly: true, secure: ctx.env.isProd || req.secure, sameSite: 'strict', path: '/' });
 
   /**
    * The refresh token lives only in an HttpOnly cookie, so a script injected
    * into the admin page cannot read it. The short-lived access token is
    * returned in the body and kept in memory by the client, never in storage.
    */
-  const setCookie = (res: Response, token: string) => res.cookie(cookieName, token, { ...base, maxAge: ctx.env.REFRESH_TOKEN_TTL_DAYS * 86_400_000 });
-  const clearCookie = (res: Response) => res.clearCookie(cookieName, base);
+  const setCookie = (req: Request, res: Response, token: string) => res.cookie(cookieName, token, { ...base(req), maxAge: ctx.env.REFRESH_TOKEN_TTL_DAYS * 86_400_000 });
+  const clearCookie = (req: Request, res: Response) => res.clearCookie(cookieName, base(req));
   const sessionBody = (s: Session) => ({ accessToken: s.accessToken, expiresIn: s.expiresIn, scope: s.scope, user: s.user });
-  const sendSession = (res: Response, s: Session) => {
-    if (s.refreshToken) setCookie(res, s.refreshToken);
+  const sendSession = (req: Request, res: Response, s: Session) => {
+    if (s.refreshToken) setCookie(req, res, s.refreshToken);
     res.json({ status: s.scope === 'full' ? 'ok' : 'mfa_setup_required', ...sessionBody(s) });
   };
 
@@ -48,7 +49,7 @@ export function authRoutes(ctx: Ctx, auth: AuthService): Router {
         res.json({ status: 'mfa_required', mfaToken: result.mfaToken });
         return;
       }
-      sendSession(res, result.session);
+      sendSession(req, res, result.session);
     }),
   );
 
@@ -57,7 +58,28 @@ export function authRoutes(ctx: Ctx, auth: AuthService): Router {
     throttle(ctx, 'login'),
     handle(async (req, res) => {
       const { mfaToken, code } = parse(mfaSchema, req.body);
-      sendSession(res, await auth.verifyMfa(mfaToken, code, metaOf(req)));
+      sendSession(req, res, await auth.verifyMfa(mfaToken, code, metaOf(req)));
+    }),
+  );
+
+  /** For a website on another domain, which reaches this route through an address of its own. */
+  r.post(
+    '/session',
+    requireCsrf(ctx),
+    requireAuth(ctx),
+    handle(async (req, res) => {
+      setCookie(req, res, await auth.keepSession(req.auth!.sid, req.auth!.userId, metaOf(req)));
+      res.status(204).end();
+    }),
+  );
+
+  r.post(
+    '/setup',
+    throttle(ctx, 'login'),
+    handle(async (req, res) => {
+      const { code, email, password, role } = parse(setupSchema, req.body);
+      await auth.setup(code, email, password, role, metaOf(req));
+      res.status(204).end();
     }),
   );
 
@@ -68,9 +90,9 @@ export function authRoutes(ctx: Ctx, auth: AuthService): Router {
       const raw = (req.cookies as Record<string, unknown> | undefined)?.[cookieName];
       if (typeof raw !== 'string' || raw.length < 20 || raw.length > 200) throw unauthorized('Please sign in.');
       try {
-        sendSession(res, await auth.refresh(raw, metaOf(req)));
+        sendSession(req, res, await auth.refresh(raw, metaOf(req)));
       } catch (e) {
-        if (e instanceof AppError && e.status === 401) clearCookie(res);
+        if (e instanceof AppError && e.status === 401) clearCookie(req, res);
         throw e;
       }
     }),
@@ -82,7 +104,7 @@ export function authRoutes(ctx: Ctx, auth: AuthService): Router {
     handle(async (req, res) => {
       const raw = (req.cookies as Record<string, unknown> | undefined)?.[cookieName];
       if (typeof raw === 'string' && raw.length <= 200) await auth.logoutByRefresh(raw, metaOf(req));
-      clearCookie(res);
+      clearCookie(req, res);
       res.status(204).end();
     }),
   );
@@ -103,7 +125,7 @@ export function authRoutes(ctx: Ctx, auth: AuthService): Router {
     handle(async (req, res) => {
       const { current, next } = parse(passwordSchema, req.body);
       await auth.changePassword(req.auth!.userId, current, next, metaOf(req));
-      clearCookie(res); // every session, including this one, has ended
+      clearCookie(req, res); // every session, including this one, has ended
       res.status(204).end();
     }),
   );
@@ -123,7 +145,7 @@ export function authRoutes(ctx: Ctx, auth: AuthService): Router {
     handle(async (req, res) => {
       const { code } = parse(activateSchema, req.body);
       const out = await auth.activateMfa(req.auth!.userId, code, metaOf(req));
-      clearCookie(res); // all sessions were ended; sign in again with the new code
+      clearCookie(req, res); // all sessions were ended; sign in again with the new code
       res.json(out);
     }),
   );

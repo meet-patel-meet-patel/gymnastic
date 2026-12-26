@@ -34,14 +34,15 @@ export interface VerifyResponse {
 const CONSENT_VERSION = '2026-01';
 export const ACTIVE: ReadonlySet<AppStatus> = new Set(['pending_verification', 'submitted', 'in_review', 'accepted', 'waitlisted']);
 
+/** Every step staff take can be taken back. */
 export const TRANSITIONS: Record<AppStatus, AppStatus[]> = {
   pending_verification: [],
   submitted: ['in_review', 'accepted', 'waitlisted', 'declined'],
   in_review: ['submitted', 'accepted', 'waitlisted', 'declined'],
-  waitlisted: ['in_review', 'accepted', 'declined'],
-  accepted: ['withdrawn', 'in_review'],
-  declined: ['in_review'],
-  withdrawn: [],
+  waitlisted: ['submitted', 'in_review', 'accepted', 'declined'],
+  accepted: ['submitted', 'in_review', 'waitlisted', 'withdrawn'],
+  declined: ['submitted', 'in_review', 'waitlisted'],
+  withdrawn: ['accepted'],
   expired: [],
 };
 
@@ -384,18 +385,22 @@ export class AdminApplications {
     return adminView(this.ctx, a);
   }
 
-  async setStatus(id: string, status: AppStatus, note: string | undefined, actor: { id: string; role: Role }) {
+  /** A new status, a note for the team, or both. */
+  async update(id: string, status: AppStatus | undefined, note: string | undefined, actor: { id: string; role: Role }) {
     const { store, cipher } = this.ctx;
     const a = await store.applications.get(id);
     if (!a) throw notFound('No such application.');
-    if (!TRANSITIONS[a.status].includes(status)) throw new AppError(409, 'bad_transition', `An application that is ${a.status.replace('_', ' ')} cannot become ${status.replace('_', ' ')}.`);
+    if (status && !TRANSITIONS[a.status].includes(status)) throw new AppError(409, 'bad_transition', `An application that is ${a.status.replace('_', ' ')} cannot become ${status.replace('_', ' ')}.`);
     const now = this.ctx.now();
-    const patch: Partial<ApplicationRecord> = { status, isActive: ACTIVE.has(status), reviewedAt: now, reviewedBy: actor.id, updatedAt: now };
+    const patch: Partial<ApplicationRecord> = { ...(status && { status, isActive: ACTIVE.has(status), reviewedAt: now, reviewedBy: actor.id }), updatedAt: now };
     if (note) {
       const prior = a.notesEnc ? cipher.decrypt(a.notesEnc, `${a.id}:notes`) + '\n' : '';
       patch.notesEnc = cipher.encrypt(`${prior}${now.toISOString().slice(0, 10)}: ${note}`.slice(-4000), `${a.id}:notes`);
     }
-    const updated = await store.applications.patch(id, patch, a.status);
+    const updated = await store.applications.patch(id, patch, a.status).catch((e: unknown) => {
+      // One person holds one place: a declined application cannot come back next to a newer one.
+      throw e instanceof DuplicateError ? new AppError(409, 'applied_again', 'This person has applied again since. Work with the newer application.') : e;
+    });
     if (!updated) throw new AppError(409, 'changed_meanwhile', 'Someone else changed this application. Reload and try again.');
     return adminView(this.ctx, updated);
   }

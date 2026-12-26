@@ -84,11 +84,13 @@ Access tokens go in `Authorization: Bearer …` and live in memory only. The ref
 |---|---|---|
 | `POST /auth/login` | `{ email, password }` | `{ status: "ok", accessToken, expiresIn, scope: "full", user }` + cookie; or `{ status: "mfa_required", mfaToken }`; or `{ status: "mfa_setup_required", accessToken, scope: "setup", user }` (no cookie) |
 | `POST /auth/mfa/verify` | `{ mfaToken, code }` (6-digit code or a recovery code) | as `ok` above |
+| `POST /auth/session` | none (bearer token, `full` scope) | `204` + cookie. For a website on another domain: sign in directly, then ask for the cookie through the website's own domain. Once per session and within 2 minutes after signing in, else `409 session_kept` |
 | `POST /auth/refresh` | none (cookie) | new `accessToken` + rotated cookie. `401` clears the cookie |
 | `POST /auth/logout` | none (cookie) | `204`, session ended everywhere |
 | `GET /auth/me` | | `{ user, scope }` (works with `setup` scope) |
 | `POST /auth/password` | `{ current, next }` | `204`; all sessions ended |
 | `POST /auth/mfa/enroll` | `{ password }` (`setup` scope allowed) | `{ secret, otpauthUri }` for an authenticator app |
+| `POST /auth/setup` | `{ code, email, password, role? }` | `204`. Makes an account, or opens an existing one again: new password, second step off, signed out everywhere, same role. `code` is `STAFF_SETUP_CODE`; each works once. `409 setup_closed` without one |
 | `POST /auth/mfa/activate` | `{ code }` | `{ recoveryCodes: [8] }` (shown once); all sessions ended: sign in again |
 
 Errors: `401 invalid_credentials` (same for unknown, wrong, disabled and locked), `429 rate_limited`, `401 invalid_code`, `401 unauthenticated`, `403 forbidden`, `422 weak_password | breached_password`, `409 mfa_already_enabled`.
@@ -110,8 +112,8 @@ One `AdminApplication`:
 ```
 
 ### `PATCH /admin/applications/:id`
-`{ "status": "in_review" | "submitted" | "accepted" | "waitlisted" | "declined" | "withdrawn", "note": "≤ 500 chars" }`.
-Allowed transitions: `submitted → in_review | accepted | waitlisted | declined`; `in_review → submitted | accepted | waitlisted | declined`; `waitlisted → in_review | accepted | declined`; `accepted → withdrawn | in_review`; `declined → in_review`. Anything else is `409 bad_transition`. `declined` and `withdrawn` release the email/phone. `409 changed_meanwhile` if someone else changed it first.
+`{ "status": "in_review" | "submitted" | "accepted" | "waitlisted" | "declined" | "withdrawn", "note": "≤ 500 chars" }`: one of them, or both.
+Allowed transitions: `submitted → in_review | accepted | waitlisted | declined`; `in_review → submitted | accepted | waitlisted | declined`; `waitlisted → submitted | in_review | accepted | declined`; `accepted → submitted | in_review | waitlisted | withdrawn`; `declined → submitted | in_review | waitlisted`; `withdrawn → accepted`. Anything else is `409 bad_transition`. `declined` and `withdrawn` release the email/phone; `409 applied_again` if the person has applied anew since. `409 changed_meanwhile` if someone else changed it first.
 
 ### `DELETE /admin/applications/:id` (admin only)
 `204`. Erases personal data, keeps the row. Idempotent.
@@ -121,16 +123,19 @@ Allowed transitions: `submitted → in_review | accepted | waitlisted | declined
 |---|---|
 | `GET /admin/visits` | Query: `status`, `day`, `email`, `reference` (`VISIT-XXXX-XXXX`), `limit`, `cursor`. Newest first. |
 | `GET /admin/visits/:id` | One visit, decrypted. |
-| `PATCH /admin/visits/:id` | `{ "status", "note"? }`. `requested → confirmed \| declined \| cancelled`; `confirmed → requested \| completed \| cancelled`; `declined → requested`. |
+| `PATCH /admin/visits/:id` | `{ "status"?, "note"? }`, at least one. `requested → confirmed \| declined \| cancelled`; `confirmed → requested \| completed \| cancelled`; `declined → requested`; `completed → confirmed`; `cancelled → requested \| confirmed`. |
 | `DELETE /admin/visits/:id` | Admin only. Erases personal data, keeps the row. |
+
+### `GET /admin/overview`
+How many visits and applications have each status, and when one of them last changed: `{ "visits": { "requested": { "count": 3, "changedAt": "…" }, … }, "applications": { … } }`. No personal data, so it is not audited and can be asked often.
 
 ### `GET /admin/audit` (admin only)
 Query: `limit` (≤ 200), `cursor`, `action` (e.g. `auth.login`). Events carry actor, action, outcome, target, hashed client, request id; never personal data.
 
-Audited actions: `auth.login`, `auth.password_ok`, `auth.login_setup_scope`, `auth.account_locked`, `auth.mfa`, `auth.mfa_enabled`, `auth.mfa_enrol`, `auth.recovery_code_used`, `auth.refresh_reuse`, `auth.logout`, `auth.password_change`, `application.list`, `application.view`, `application.status`, `application.erase`, `visit.list`, `visit.view`, `visit.status`, `visit.erase`.
+Audited actions: `auth.login`, `auth.password_ok`, `auth.login_setup_scope`, `auth.account_locked`, `auth.mfa`, `auth.mfa_enabled`, `auth.mfa_enrol`, `auth.recovery_code_used`, `auth.refresh_reuse`, `auth.logout`, `auth.password_change`, `auth.setup`, `application.list`, `application.view`, `application.status`, `application.note`, `application.erase`, `visit.list`, `visit.view`, `visit.status`, `visit.note`, `visit.erase`.
 
 ## Operations
 `GET /healthz` is liveness (never rate limited). `GET /readyz` checks the database (`200` / `503`).
 
 ## Error codes
-`validation_failed` `invalid_json` `payload_too_large` `unsupported_media_type` `invalid_request` `invalid_idempotency_key` `idempotency_key_reuse` `request_in_progress` `form_invalid` `form_expired` `form_used` `too_fast` `captcha_failed` `invalid_code` `code_expired` `too_many_attempts` `resend_too_soon` `cannot_resend` `rate_limited` `invalid_credentials` `unauthenticated` `forbidden` `weak_password` `breached_password` `mfa_already_enabled` `no_enrolment` `bad_transition` `changed_meanwhile` `bad_cursor` `not_found` `try_again` `internal`
+`validation_failed` `invalid_json` `payload_too_large` `unsupported_media_type` `invalid_request` `invalid_idempotency_key` `idempotency_key_reuse` `request_in_progress` `form_invalid` `form_expired` `form_used` `too_fast` `captcha_failed` `invalid_code` `code_expired` `too_many_attempts` `resend_too_soon` `cannot_resend` `rate_limited` `invalid_credentials` `unauthenticated` `forbidden` `weak_password` `breached_password` `mfa_already_enabled` `no_enrolment` `setup_closed` `session_kept` `bad_transition` `applied_again` `changed_meanwhile` `bad_cursor` `not_found` `try_again` `internal`
