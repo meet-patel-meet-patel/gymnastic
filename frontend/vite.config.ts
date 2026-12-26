@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { build, defineConfig, loadEnv, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /** Where the site lives, for links that have to be complete addresses (sharing, search engines). */
@@ -46,11 +47,44 @@ function pageFiles(): Plugin {
   };
 }
 
+/**
+ * The admin panel (/admin) is a program of its own, built right after the site. It shares no
+ * file with it, so nothing about it can change what visitors load.
+ */
+function adminPage(): Plugin {
+  let site: ResolvedConfig;
+  return {
+    name: 'admin-page',
+    apply: 'build',
+    configResolved: (config) => void (site = config),
+    async closeBundle() {
+      if (process.env.VITE_ROUTER) return;
+      await build({
+        configFile: false,
+        root: site.root,
+        mode: site.mode,
+        logLevel: site.logLevel,
+        publicDir: false,
+        plugins: [react()],
+        build: { target: 'es2022', outDir: site.build.outDir, emptyOutDir: false, rollupOptions: { input: { admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)) } } },
+      });
+    },
+  };
+}
+
+/** What vercel.json does for the live site: three addresses on our own domain lead to the API, so that its session cookie is ours. */
+const passOn = (api?: string) => (api ? { '^/api/v1/auth/(session|refresh|logout)$': { target: api, changeOrigin: true } } : undefined);
+
 // The live site sits at the root of its domain and has nested addresses such as
 // /training/strength, so its files need absolute addresses. The hash and memory
 // builds are for previews in any folder, and use relative ones.
-export default defineConfig({
-  base: process.env.VITE_ROUTER ? './' : '/',
-  plugins: [react(), pageFiles()],
-  build: { target: 'es2022' },
+export default defineConfig(({ mode }) => {
+  const proxy = passOn(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_').VITE_API_URL);
+  return {
+    base: process.env.VITE_ROUTER ? './' : '/',
+    plugins: [react(), pageFiles(), adminPage()],
+    build: { target: 'es2022' },
+    server: { proxy },
+    preview: { proxy },
+  };
 });

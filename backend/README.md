@@ -26,7 +26,7 @@ npm install
 cp .env.example .env          # defaults are fine: in-memory store, codes printed to the console
 npm run dev                   # http://localhost:8080
 ```
-In development, throwaway secrets are generated each start and one-time codes are printed in the terminal. Nothing is persisted. Create a staff account by running the API against MongoDB (`DATA_STORE=mongo`, see `docs/DEPLOY.md`) and `npm run create-admin`.
+In development, throwaway secrets are generated each start and one-time codes are printed in the terminal. Nothing is persisted. To see the admin panel with invented people, run `npm run demo` here and `VITE_API_URL=http://127.0.0.1:8099 npm run dev` in `frontend/`, then open <http://localhost:5173/admin/>. How to make a real staff account: `docs/DEPLOY.md`.
 
 ```bash
 npm test                      # no services needed (5 more tests run with REDIS_TEST_URL)

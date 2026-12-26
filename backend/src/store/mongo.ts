@@ -19,6 +19,7 @@ import type {
   SessionFamily,
   SessionRepo,
   Store,
+  Tally,
   VisitQuery,
   VisitRecord,
   VisitRepo,
@@ -51,6 +52,14 @@ function withoutId<T extends { id?: string }>(patch: T): Omit<T, 'id'> {
 }
 
 const isDup = (e: unknown): e is MongoServerError => e instanceof MongoServerError && e.code === 11000;
+
+async function tallyOf<S extends string>(c: { aggregate<T extends object>(pipeline: object[]): { toArray(): Promise<T[]> } }): Promise<Tally<S>> {
+  const rows = await c.aggregate<{ _id: S; count: number; changedAt: Date }>([
+    { $match: { nameEnc: { $ne: '' } } }, // not the erased ones
+    { $group: { _id: '$status', count: { $sum: 1 }, changedAt: { $max: '$updatedAt' } } },
+  ]).toArray();
+  return Object.fromEntries(rows.map(({ _id, count, changedAt }) => [_id, { count, changedAt }])) as Tally<S>;
+}
 
 class MongoApplications implements ApplicationRepo {
   constructor(private readonly c: Collection<Doc<ApplicationRecord>>) {}
@@ -115,6 +124,9 @@ class MongoApplications implements ApplicationRepo {
     const last = items[items.length - 1];
     return { items, nextCursor: docs.length > q.limit && last ? encodeCursor(last.createdAt, last.id) : undefined };
   }
+  async tally() {
+    return tallyOf<ApplicationRecord['status']>(this.c);
+  }
   async expirePending(before: Date, now: Date) {
     const r = await this.c.updateMany(
       { status: 'pending_verification', createdAt: { $lt: before } },
@@ -173,6 +185,9 @@ class MongoVisits implements VisitRepo {
     const items = docs.slice(0, q.limit).map((d) => fromDoc<VisitRecord>(d));
     const last = items[items.length - 1];
     return { items, nextCursor: docs.length > q.limit && last ? encodeCursor(last.createdAt, last.id) : undefined };
+  }
+  async tally() {
+    return tallyOf<VisitRecord['status']>(this.c);
   }
   async anonymise(id: string, now: Date) {
     const r = await this.c.updateOne(

@@ -88,6 +88,11 @@ const schema = z.object({
   ACCESS_TOKEN_TTL_SEC: z.coerce.number().int().min(60).max(3600).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(60).default(14),
   HIBP_CHECK: flag(false),
+  /**
+   * Lets the owner make a staff account from the website (POST /auth/setup), or open one
+   * again after a lost password or phone. At least 16 characters; each code works once.
+   */
+  STAFF_SETUP_CODE: z.string().trim().optional(),
 });
 
 export interface Env extends Omit<z.infer<typeof schema>, 'JWT_SECRET' | 'HMAC_KEY' | 'DATA_ENCRYPTION_KEY' | 'BLIND_INDEX_KEY' | 'REQUIRE_ADMIN_MFA'> {

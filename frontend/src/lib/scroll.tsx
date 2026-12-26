@@ -56,8 +56,9 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={ref}>{children}</Ctx.Provider>;
 }
 
-/** Jump at once. */
+/** Jump at once. (Lenis never goes beyond the page length it knows, and learns about a new one only later. So it measures first, here and below.) */
 export function jumpTo(lenis: Lenis | null, y: number) {
+  lenis?.resize();
   if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
   else window.scrollTo(0, y);
   wake();
@@ -83,6 +84,7 @@ function drive(to: number, seconds: number) {
 export function showElement(lenis: Lenis | null, el: Element, { immediate = false, offset = 96, seconds = 0.9 } = {}) {
   const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset);
   if (immediate || window.matchMedia(REDUCED).matches) return jumpTo(lenis, y);
+  lenis?.resize();
   if (lenis) lenis.scrollTo(y, { duration: seconds, force: true, ...(seconds > 2 && { easing: glide }) });
   else if (seconds > 2) drive(y, seconds);
   else window.scrollTo({ top: y, behavior: 'smooth' });

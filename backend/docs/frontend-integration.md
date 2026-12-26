@@ -75,4 +75,4 @@ Add a text input named `website`, hidden with CSS (`position:absolute; left:-999
 Set `CAPTCHA_PROVIDER=turnstile` (or `hcaptcha`) and `CAPTCHA_SECRET` on the API, render the provider's widget in the form, and pass its token as `captchaToken`.
 
 ## Staff screens
-`OssaAdminClient` handles sign-in, second factor, silent refresh and the staff endpoints. Create it with the API on the **same site** as the admin page (for example `app.ossa.example` and `api.ossa.example`, or the API proxied under `/api` of the same origin), because the refresh cookie is `SameSite=Strict`.
+`OssaAdminClient` handles sign-in, second factor, silent refresh and the staff endpoints. The refresh cookie is `SameSite=Strict`, so either the API is on the **same site** as the admin page, or the page's own domain passes on `/api/v1/auth/session`, `/refresh` and `/logout` and the client gets `sessionUrl: ''`. The admin panel of the website (`frontend/src/admin`) does the second.

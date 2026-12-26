@@ -33,7 +33,8 @@ export const DEFAULT_POLICIES = {
   login_account: { points: 5, duration: 900 }, //            (account) failed staff logins
   mfa_ip: { points: 20, duration: 900 }, //                  (ip) failed second-factor attempts
   mfa_token: { points: 5, duration: 300 }, //                (login attempt) failed second-factor attempts
-  refresh_ip: { points: 60, duration: 900 }, //              (ip) session refreshes
+  refresh_ip: { points: 60, duration: 900 }, //              (ip) session refreshes with a token we do not know
+  refresh_session: { points: 60, duration: 900 }, //         (session) session refreshes
   password_change: { points: 5, duration: 3600 }, //         (user) password change attempts
   admin_user: { points: 300, duration: 900 }, //             (user) staff API calls
 } as const satisfies Record<string, Policy>;

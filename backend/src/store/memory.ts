@@ -18,6 +18,7 @@ import type {
   SessionFamily,
   SessionRepo,
   Store,
+  Tally,
   VisitQuery,
   VisitRecord,
   VisitRepo,
@@ -37,6 +38,17 @@ function pageOf<T extends { id: string }>(rows: T[], at: (r: T) => Date, limit: 
   const more = start + limit < sorted.length;
   const last = items[items.length - 1];
   return { items, nextCursor: more && last ? encodeCursor(at(last), last.id) : undefined };
+}
+
+function tallyOf<S extends string>(rows: Iterable<{ status: S; nameEnc: string; updatedAt: Date }>): Tally<S> {
+  const out: Tally<S> = {};
+  for (const r of rows) {
+    if (!r.nameEnc) continue; // erased
+    const t = (out[r.status] ??= { count: 0, changedAt: r.updatedAt });
+    t.count += 1;
+    if (r.updatedAt > t.changedAt) t.changedAt = r.updatedAt;
+  }
+  return out;
 }
 
 class MemApplications implements ApplicationRepo {
@@ -91,6 +103,9 @@ class MemApplications implements ApplicationRepo {
     );
     return pageOf(rows, (r) => r.createdAt, q.limit, q.cursor);
   }
+  async tally() {
+    return tallyOf(this.rows.values());
+  }
   async expirePending(before: Date, now: Date) {
     let n = 0;
     for (const r of this.rows.values()) {
@@ -142,6 +157,9 @@ class MemVisits implements VisitRepo {
       (r) => (!q.status || r.status === q.status) && (!q.day || r.day === q.day) && (!q.emailKey || r.emailKey === q.emailKey) && (!q.reference || r.reference === q.reference),
     );
     return pageOf(rows, (r) => r.createdAt, q.limit, q.cursor);
+  }
+  async tally() {
+    return tallyOf(this.rows.values());
   }
   async anonymise(id: string, now: Date) {
     const r = this.rows.get(id);

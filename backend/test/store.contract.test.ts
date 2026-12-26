@@ -306,6 +306,20 @@ describe.each(impls)('store contract: %s', (_name, make) => {
       expect((await s.visits.list({ reference: rows[1]!.reference, status: 'confirmed', limit: 5 })).items).toHaveLength(0);
     });
 
+    it('counts by status and says when something last changed, without the erased ones', async () => {
+      const s = made.store;
+      const before = (await s.visits.tally()).declined?.count ?? 0;
+      const [a, b, c] = [1, 2, 3].map((i) => visit({ status: 'declined', updatedAt: at(i * 1000) }));
+      for (const v of [a!, b!, c!]) await s.visits.insert(v);
+      expect((await s.visits.tally()).declined!.count).toBe(before + 3);
+      await s.visits.patch(a!.id, { status: 'requested', updatedAt: at(9e9) });
+      await s.visits.anonymise(b!.id, at(9e9));
+      const now = await s.visits.tally();
+      expect(now.declined!.count).toBe(before + 1);
+      expect(now.requested!.changedAt).toEqual(at(9e9));
+      expect(Object.values(await s.applications.tally()).every((t) => t.count > 0)).toBe(true);
+    });
+
     it('erases personal data but keeps the row', async () => {
       const s = made.store;
       const v = visit({ phoneEnc: 'v1.p', notesEnc: 'v1.s' });

@@ -67,6 +67,9 @@ export interface Page<T> {
   nextCursor?: string;
 }
 
+/** How many records stand at each status, and when one of them last changed. Erased records do not count. */
+export type Tally<S extends string> = Partial<Record<S, { count: number; changedAt: Date }>>;
+
 export interface ApplicationRepo {
   /** Throws DuplicateError('email' | 'phone') if an active record already holds the value. */
   insert(rec: ApplicationRecord): Promise<void>;
@@ -77,6 +80,7 @@ export interface ApplicationRepo {
   /** Atomic update. With `ifStatus`, applies only while the record still has that status (compare-and-set). */
   patch(id: string, patch: Partial<ApplicationRecord>, ifStatus?: AppStatus): Promise<ApplicationRecord | null>;
   list(q: ListQuery): Promise<Page<ApplicationRecord>>;
+  tally(): Promise<Tally<AppStatus>>;
   /** Marks pending records created before `before` as expired and frees their email/phone. */
   expirePending(before: Date, now: Date): Promise<number>;
   /** Erasure: removes personal data, keeps the row for statistics and audit continuity. */
@@ -128,6 +132,7 @@ export interface VisitRepo {
   /** Atomic update. With `ifStatus`, applies only while the record still has that status. */
   patch(id: string, patch: Partial<VisitRecord>, ifStatus?: VisitStatus): Promise<VisitRecord | null>;
   list(q: VisitQuery): Promise<Page<VisitRecord>>;
+  tally(): Promise<Tally<VisitStatus>>;
   /** Erasure: removes personal data, keeps the row. */
   anonymise(id: string, now: Date): Promise<boolean>;
 }
